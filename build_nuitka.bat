@@ -5,12 +5,17 @@ rem A lancer depuis le dossier workflow\ (celui qui contient app.py)
 rem Les scripts des noeuds `python` sont executes par l'exe lui-meme :
 rem seuls les modules de la bibliotheque standard listes ici (--include-module)
 rem sont disponibles pour eux. Ajoutez les votres au besoin.
+rem Noeud `strands` : pip install "strands-agents[openai]" avant de compiler.
+rem Si l'exe signale "No module named openai.xxx", ajoutez
+rem --include-module=openai.xxx (ou en dernier recours --include-package=openai).
 rem ------------------------------------------------------------
 
 python -m nuitka ^
     --onefile ^
     --windows-console-mode=disable ^
     --remove-output ^
+    --jobs=%NUMBER_OF_PROCESSORS% ^
+    --lto=no ^
     --output-dir=build ^
     --output-filename=FlowPortal.exe ^
     --include-data-dir=ui=ui ^
@@ -28,7 +33,7 @@ python -m nuitka ^
     --include-module=audio_client ^
     --include-module=mcp_client ^
     --include-module=portal ^
---include-module=csagent_worker ^
+    --include-module=csagent_worker ^
     --include-module=assist ^
     --include-module=runpy ^
     --include-package=unittest ^
@@ -50,6 +55,9 @@ python -m nuitka ^
     --include-module=hashlib ^
     --include-module=zipfile ^
     --include-module=string ^
+    --include-module=smtplib ^
+    --include-module=ssl ^
+    --include-package=email ^
     app.py
 
 if %errorlevel% neq 0 (

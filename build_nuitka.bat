@@ -5,9 +5,6 @@ rem A lancer depuis le dossier workflow\ (celui qui contient app.py)
 rem Les scripts des noeuds `python` sont executes par l'exe lui-meme :
 rem seuls les modules de la bibliotheque standard listes ici (--include-module)
 rem sont disponibles pour eux. Ajoutez les votres au besoin.
-rem Noeud `strands` : pip install "strands-agents[openai]" avant de compiler.
-rem Si l'exe signale "No module named openai.xxx", ajoutez
-rem --include-module=openai.xxx (ou en dernier recours --include-package=openai).
 rem ------------------------------------------------------------
 
 python -m nuitka ^

@@ -13,7 +13,7 @@ Suivi de la mise en œuvre des propositions du document « FlowPortal : évoluti
    python evolution-graphe/lancer_tests.py
    ```
 
-3. Travailler sous-étape par sous-étape, dans l'ordre : lire son `README.md`, rendre ses tests verts, lancer la suite existante, cocher la case ci-dessous et ajouter une ligne au journal.
+3. Travailler sous-étape par sous-étape, dans l'ordre : lire son `README.md`, rendre ses tests verts, lancer la suite existante, cocher la case ci-dessous et ajouter une ligne au journal. Une fois l'étape terminée, écrire son `RAPPORT.md` (ce qui a été fait, vérifications, points à relire).
 4. Détail des échecs d'une étape ou d'une sous-étape :
 
    ```
@@ -216,7 +216,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-21 | 00.01 | Les 4 tests de non-régression sont copiés dans `tests/test_engine.py` (classe `NonRegressionRoutageTests`) : ils tournent avec la suite existante (390 tests verts) et restent dans `evolution-graphe/`. Aucun changement du moteur. | Claude |
 | 2026-12-21 | 00.02 | `engine._raw_value()` parcourt le chemin après l'id d'étape (dictionnaires puis index de listes, via `jsonlogic._var()`) ; `resolve()` rend un dict ou une liste en JSON compact. Un champ direct dont le nom contient un point reste prioritaire. 6 tests ajoutés à `tests/test_engine.py` (396 verts), doc mise à jour (README, REFERENCE, CSFLOW_LLM_GUIDE). | Claude |
 | 2026-12-21 | 00.03 | `WorkflowEngine.run()` renvoie `{status, message, step_id, ctx}` à chaque sortie de `_run()` (fin, `end`, erreur d'étape, contrôle du fichier, `MAX_STEP_RUNS`, étape inconnue, arrêt). Événements inchangés ; `app.py`, `portal.py`, `mcp_server.py` et la ligne de commande ignorent la valeur. 7 tests ajoutés à `tests/test_engine.py` (403 verts). | Claude |
-| 2026-12-21 | 00 | Étape terminée : 12/12 dans `lancer_tests.py 00-socle`, 403/403 dans la suite existante, `engine.py --check` sans erreur sur les 35 workflows, aucune régression dans les étapes 01 à 08. | Claude |
+| 2026-12-21 | 00 | Étape terminée : 12/12 dans `lancer_tests.py 00-socle`, 403/403 dans la suite existante, `engine.py --check` sans erreur sur les 35 workflows, aucune régression dans les étapes 01 à 08. Rapport : [00-socle/RAPPORT.md](00-socle/RAPPORT.md). | Claude |
 
 ## Contenu du dossier
 

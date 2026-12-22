@@ -40,6 +40,9 @@ python evolution-graphe/lancer_tests.py 00-socle
 
 ## Bilan (2026-12-21)
 
+Rapport détaillé : [RAPPORT.md](RAPPORT.md).
+
+
 - `lancer_tests.py 00-socle` : 12/12 (départ : 6/12).
 - Suite existante : 403/403 (386 au départ + 17 tests ajoutés à `tests/test_engine.py` :
   4 de non-régression, 6 pour les chemins imbriqués, 7 pour le résultat de `run()`).

@@ -499,7 +499,7 @@ Dans VS Code, ajoute en première ligne : `# yaml-language-server: $schema=../cs
 | Fichier | Illustre |
 |---|---|
 | `demo_report.yaml` | `file_write` → `agent` (analyse et rapport) → `file_read` → `log` |
-| `demo_autofix.yaml` | script cassé → `python` (échec attendu, `continue_on_error`) → `agent` (corrige) → `python` (vérifie) |
+| `demo_autofix.yaml` | boucle bornée : script cassé → `python` (échec attendu, `continue_on_error`) → `agent` (corrige, `max_visits: 3`) → retour à `python`, ou abandon |
 | `demo_code_review.yaml` | revue de code par l'agent |
 | `dev_fix_tests.yaml` | boucle développeur : tests → correction par CSAgent → retest → diff → validation → commit ou rollback |
 | `copil_projet.yaml` | COPIL : indicateurs calculés en Python, risques/actions/rapport par CSAgent, note d'escalade conditionnelle (`skip_if` sur le statut), validation avant diffusion |

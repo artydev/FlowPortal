@@ -513,5 +513,42 @@ steps:
         self.assertIn("boucle probable", r["message"])
 
 
+class DemoAutofixTests(unittest.TestCase):
+    """workflows/demo_autofix.yaml : la boucle « corriger puis relancer » est bornée (faux agent)."""
+
+    def _run(self, repare_au_passage):
+        import tempfile
+        from unittest import mock
+        import engine
+        appels = []
+
+        def faux_agent(params):
+            appels.append(params["prompt"])
+            if len(appels) == repare_au_passage:
+                Path("tmp/broken.py").write_text("print('réparé')", encoding="utf-8")
+            return {"output": "fait", "status": "ok"}
+
+        avant = os.getcwd()
+        with tempfile.TemporaryDirectory() as folder:
+            os.chdir(folder)                     # le workflow écrit dans tmp/ (chemin relatif)
+            try:
+                with mock.patch.dict(engine.REGISTRY, {"agent": faux_agent}):
+                    r = engine.WorkflowEngine(str(ROOT / "workflows" / "demo_autofix.yaml")).run()
+            finally:
+                os.chdir(avant)
+        return appels, r
+
+    def test_repare_au_deuxieme_passage(self):
+        appels, r = self._run(repare_au_passage=2)
+        self.assertEqual((len(appels), r["status"], r["step_id"]), (2, "done", "done"))
+        self.assertIn("réparé", r["message"])
+        self.assertIn("ZeroDivisionError", appels[0])
+
+    def test_abandonne_apres_trois_corrections(self):
+        appels, r = self._run(repare_au_passage=None)
+        self.assertEqual((len(appels), r["step_id"]), (3, "give_up"))
+        self.assertIn("après 3 corrections", r["message"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -263,7 +263,7 @@ Exemple de sortie en ligne de commande (`python engine.py workflows\demo_autofix
   ✓  Written 312 chars → tmp/broken.py
 
 ────────────────────────────────────────────────────────────────
-  [2/5] first_run  (shell)
+  [2/5] run_script  (python)
   ✗  ZeroDivisionError: division by zero ⏎ …
 
 ────────────────────────────────────────────────────────────────
@@ -275,14 +275,14 @@ Exemple de sortie en ligne de commande (`python engine.py workflows\demo_autofix
   ✓  written
 
 ────────────────────────────────────────────────────────────────
-  [4/5] verify_run  (shell)
+  [4/5] run_script  (python)
   ✓  Average revenue :  11,175.00 ⏎ Total revenue   :  44,700.00
 
 ────────────────────────────────────────────────────────────────
-  [5/5] done  (log)
+  [5/5] done  (end)
+  Script corrigé et vérifié ✓ (exécuté 2 fois)
 
-  Script fixed and verified ✓
-  Output:
+  Sortie :
   Average revenue :  11,175.00
   Total revenue   :  44,700.00
 

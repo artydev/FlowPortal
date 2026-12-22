@@ -248,6 +248,11 @@ class RegleJsonLogicTests(unittest.TestCase):
         self.assertIs(self.lancer("{type: boolean}", '{"and": [true, {"var": "a.value"}]}')[0], True)
         self.assertIs(self.lancer("{type: boolean, default: true}", '{"var": "a.inconnu"}')[0], False)
 
+    def test_texte_false_donne_faux(self):
+        y = ("name: f\nstate:\n  v: {type: boolean, default: true}\nsteps:\n  - id: a\n    type: transform\n"
+             "    expression: \"1 == 2\"\n    set: {v: {var: a.output}}\n")
+        self.assertIs(lancer(y)[0].ctx["state"]["v"], False)
+
     def test_dictionnaire_de_donnees(self):
         """Un dictionnaire dont la clé n'est pas un opérateur, ou à plusieurs clés, reste une donnée."""
         self.assertEqual(self.lancer("{type: dict}", '{"os": linux}')[0], {"os": "linux"})
@@ -266,6 +271,81 @@ class RegleJsonLogicTests(unittest.TestCase):
                     jsonlogic.apply({operateur: [1, 1]}, {})
                 except TypeError:
                     pass                              # nombre d'arguments
+
+
+class LectureTests(unittest.TestCase):
+    """05.05 : lecture de l'état dans les gabarits, les expressions et le routage."""
+
+    def test_gabarits_expressions_et_routage(self):
+        _, ev, r = lancer("""
+name: l
+state:
+  notes: {type: list, reduce: append}
+  n: {type: integer, reduce: add}
+steps:
+  - id: a
+    type: transform
+    expression: "'n' + str({{state.n}} + 1)"
+    set: {notes: "{{a.output}}", n: 1}
+    next_if:
+      - when: {"<": [{"var": "state.n"}, 3]}
+        goto: a
+  - id: jamais
+    type: log
+    message: x
+    skip_if: "{{state.n}} == 3"
+  - id: jamais_non_plus
+    type: log
+    message: x
+    skip_if_logic: {"==": [{"var": "state.n"}, 3]}
+  - id: compte
+    type: transform
+    expression: "len({{state.notes}})"
+  - id: fin
+    type: end
+    message: "{{state.notes}} {{state.notes.0}} {{compte.output}}"
+""")
+        self.assertEqual(r["message"], '["n1","n2","n3"] n1 3')
+        self.assertEqual([e["step_id"] for e in ev if e["type"] == "step_start"], ["a", "a", "a", "compte", "fin"])
+
+
+class ExempleHistoriqueTests(unittest.TestCase):
+    """evolution-graphe/05-variables-etat/exemples/historique_erreurs.yaml, avec un faux agent."""
+
+    def lancer(self, corrections):
+        prompts = []
+
+        def faux_agent(params):
+            prompts.append(params["prompt"])
+            Path("tmp/broken.py").write_text(corrections[len(prompts) - 1], encoding="utf-8")
+            return {"output": "fait", "status": "ok"}
+
+        exemple = ROOT / "evolution-graphe" / "05-variables-etat" / "exemples" / "historique_erreurs.yaml"
+        avant = os.getcwd()
+        with tempfile.TemporaryDirectory() as dossier:
+            os.chdir(dossier)
+            try:
+                Path("tmp").mkdir()
+                Path("tmp/broken.py").write_text("1 / 0", encoding="utf-8")
+                with mock.patch.dict(engine.REGISTRY, {"agent": faux_agent}), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    moteur = engine.WorkflowEngine(str(exemple))
+                    return prompts, moteur, moteur.run()
+            finally:
+                os.chdir(avant)
+
+    def test_l_agent_voit_toutes_les_erreurs_precedentes(self):
+        prompts, m, r = self.lancer(["int('x')", "print('réparé')"])
+        self.assertEqual(r["status"], "done")
+        self.assertNotIn("ValueError", prompts[0])
+        self.assertIn("ZeroDivisionError", prompts[1])
+        self.assertIn("ValueError", prompts[1])
+        self.assertEqual((len(m.ctx["state"]["erreurs"]), m.ctx["state"]["corrige"]), (3, True))
+        self.assertEqual(len(json.loads(r["message"])), 3)
+
+    def test_l_historique_reste_lisible_apres_un_abandon(self):
+        prompts, m, r = self.lancer(["1 / 0"] * 3)
+        self.assertEqual((r["status"], len(prompts), len(m.ctx["state"]["erreurs"])), ("error", 3, 4))
 
 
 if __name__ == "__main__":

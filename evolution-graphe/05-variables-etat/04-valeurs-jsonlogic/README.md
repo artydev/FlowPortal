@@ -33,6 +33,6 @@ python evolution-graphe/lancer_tests.py 05-variables-etat/04-valeurs-jsonlogic
 
 - `jsonlogic.est_regle()` : un dictionnaire dont la seule clé est un opérateur connu est une règle, sinon une donnée.
 - La règle lit les résultats des étapes et l'état : `{"+": [{"var": "state.n"}, 1]}`.
-- Une variable booléenne reçoit le vrai ou le faux du résultat, comme dans `next_if`.
+- Une variable booléenne reçoit le vrai ou le faux du résultat. Un texte est converti : la sortie « False » donne faux.
 - Une règle impossible à évaluer se comporte comme une valeur impossible à convertir (05.02).
-- 5 tests ajoutés (classe `RegleJsonLogicTests`).
+- 6 tests ajoutés (classe `RegleJsonLogicTests`).

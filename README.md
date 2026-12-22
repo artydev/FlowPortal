@@ -498,6 +498,53 @@ Une boucle (un `next` ou un `next_if` qui revient en arrière) se borne étape p
 - `--check` avertit quand une étape `agent` est dans une boucle que rien ne limite.
 - Sans `max_visits`, le seul garde-fou reste la limite globale de 500 étapes par lancement.
 
+### `state` et `set` : des variables qui survivent aux boucles
+
+Le résultat d'une étape est remplacé à chaque passage. Pour garder une valeur d'un passage à l'autre, déclarez une
+variable en tête du fichier et mettez-la à jour avec `set` sur n'importe quelle étape :
+```yaml
+state:
+  erreurs: {type: list, reduce: append}        # chaque passage ajoute un élément
+  corrige: {type: boolean, default: false}
+steps:
+  - id: executer
+    type: python
+    script: tmp/broken.py
+    continue_on_error: true
+    set:
+      erreurs: "{{executer.output}}"
+      corrige: {"==": [{"var": "executer.returncode"}, 0]}
+    next_if:
+      - when: {"var": "state.corrige"}
+        goto: fin
+      - goto: corriger
+  - id: corriger
+    type: agent
+    max_visits: 3
+    prompt: "Erreurs successives : {{state.erreurs}}. Corrige tous les bogues."
+    next: executer
+```
+
+| `type` | Valeur de départ sans `default` | Règles de fusion (`reduce`) |
+|---|---|---|
+| `string` | `""` | `replace` |
+| `integer`, `number` | `0` | `replace`, `add` (additionne) |
+| `boolean` | `false` | `replace` |
+| `list` | `[]` | `replace`, `append` (ajoute **un** élément) |
+| `dict` | `{}` | `replace`, `merge` (fusionne les clés du premier niveau) |
+
+- Sans `reduce`, la règle est `replace`. Une valeur de `set` est un texte avec des `{{gabarits}}`, une valeur YAML, ou une
+  règle JsonLogic (dictionnaire dont la seule clé est un opérateur, comme `==`, `+`, `max` ou `count`).
+- Lecture : `{{state.erreurs}}` (une liste est rendue en JSON), `{{state.erreurs.0}}`, `{"var": "state.corrige"}`.
+- `set` s'applique après l'étape, avec les valeurs d'avant l'étape. Une étape ignorée ne l'applique pas, une étape en
+  erreur seulement avec `continue_on_error`.
+- La valeur est convertie dans le type déclaré (`"3"` devient `3`). Si c'est impossible, l'étape est en erreur ; avec
+  `continue_on_error`, le workflow continue avec un avertissement et les variables ne changent pas.
+- L'état est propre à chaque workflow. Un parent lit celui d'un sous-workflow avec `{{appel.steps.state.nom}}`.
+- Dans un workflow qui a un bloc `state`, aucune étape ni entrée ne peut s'appeler `state`.
+
+Exemple complet : `evolution-graphe/05-variables-etat/exemples/historique_erreurs.yaml`.
+
 ---
 
 ## Fichiers
@@ -508,6 +555,7 @@ workflow/
 ├── engine.py                ← exécuteur de workflows (--check, --nodes, --schema)
 ├── mcp_server.py            ← serveur MCP (stdio) : CSAgent lance et suit les workflows
 ├── sortie_structuree.py     ← réponse JSON vérifiée d'un agent (output_schema)
+├── etat.py                  ← variables d'état (state, set) : types, conversions, règles de fusion
 ├── schema.py                ← vocabulaire du YAML : validation, aide, schéma JSON
 ├── csflow.schema.json       ← schéma pour l'autocomplétion VS Code (généré)
 ├── REFERENCE.md             ← liste des types et paramètres (générée)

@@ -302,8 +302,11 @@ class WorkflowEngine:
             resultat = jsonlogic.apply(valeur, self.ctx)
         except Exception as exc:
             raise ValueError(f"règle JsonLogic {etat.apercu(valeur)} impossible à évaluer ({exc})") from None
-        # « and », « or » et « var » rendent une valeur quelconque : une variable booléenne en garde le vrai ou le faux
-        return bool(resultat) if self.wf["state"][nom]["type"] == "boolean" else resultat
+        # « and », « or » et « var » rendent une valeur quelconque : une variable booléenne en garde le vrai ou le faux.
+        # Un texte est converti plus tard : la sortie "False" d'une étape doit donner faux, pas « texte non vide ».
+        if self.wf["state"][nom]["type"] == "boolean" and not isinstance(resultat, str):
+            return bool(resultat)
+        return resultat
 
     def _set_echoue(self, step: dict, sid: str, probleme: str, duree: float = 0) -> bool:
         """Signale un `set:` impossible. True si le workflow continue (continue_on_error, variables inchangées)."""

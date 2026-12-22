@@ -69,7 +69,7 @@ def lancer(yaml_text: str, dossier: str | Path | None = None, fichiers: dict | N
 
     fichiers : {nom: texte} écrits à côté du workflow (sous-workflows, scripts…).
     kwargs   : passés à WorkflowEngine (inputs, cancel, checkpoint_dir…).
-    `résultat` est ce que renvoie run() (None tant que l'étape 00.02 n'est pas faite)."""
+    `résultat` est ce que renvoie run() (None tant que l'étape 00.03 n'est pas faite)."""
     from engine import WorkflowEngine
     evenements = []
     tmp = None

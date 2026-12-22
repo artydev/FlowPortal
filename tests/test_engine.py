@@ -281,5 +281,117 @@ steps:
         self.assertEqual(engine.ctx["fin"]["output"], "bug / urgent / 2")
 
 
+
+class ResultatRunTests(unittest.TestCase):
+    """WorkflowEngine.run() renvoie {status, message, step_id, ctx} (evolution-graphe, étape 00.03)."""
+
+    def _run(self, yaml_text, **kwargs):
+        import tempfile
+        from engine import WorkflowEngine
+        events = []
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "wf.yaml"
+            path.write_text(yaml_text, encoding="utf-8")
+            engine = WorkflowEngine(str(path), event_callback=events.append, **kwargs)
+            result = engine.run()
+        return engine, events, result
+
+    def test_done_avec_end(self):
+        engine, _, r = self._run("""
+name: ok
+steps:
+  - id: a
+    type: transform
+    expression: "'Alice'"
+  - id: fin
+    type: end
+    message: "bonjour {{a}}"
+""")
+        self.assertEqual(set(r), {"status", "message", "step_id", "ctx"})
+        self.assertEqual((r["status"], r["message"], r["step_id"]), ("done", "bonjour Alice", "fin"))
+        self.assertIs(r["ctx"], engine.ctx)
+
+    def test_done_sans_end(self):
+        _, events, r = self._run("""
+name: sans-fin
+steps:
+  - id: a
+    type: transform
+    expression: "'x'"
+  - id: b
+    type: log
+    message: "dernier"
+""")
+        self.assertEqual((r["status"], r["message"], r["step_id"]), ("done", "", "b"))
+        self.assertEqual(events[-1]["type"], "workflow_done")
+
+    def test_error_d_une_etape(self):
+        _, events, r = self._run("""
+name: ko
+steps:
+  - id: casse
+    type: python
+    code: "print('boum'); raise SystemExit(3)"
+  - id: fin
+    type: end
+""")
+        self.assertEqual((r["status"], r["step_id"]), ("error", "casse"))
+        self.assertIn("boum", r["message"])
+        # les événements sont inchangés : step_error puis workflow_error « Workflow aborted »
+        self.assertEqual([e["type"] for e in events][-2:], ["step_error", "workflow_error"])
+
+    def test_continue_on_error_poursuit_et_termine(self):
+        _, _, r = self._run("""
+name: tolere
+steps:
+  - id: casse
+    type: python
+    code: "raise SystemExit(3)"
+    continue_on_error: true
+  - id: fin
+    type: end
+    message: "rc={{casse.returncode}}"
+""")
+        self.assertEqual((r["status"], r["message"]), ("done", "rc=3"))
+
+    def test_error_de_controle_du_fichier(self):
+        engine, _, r = self._run("""
+name: invalide
+steps:
+  - id: a
+    type: type_qui_n_existe_pas
+""")
+        self.assertEqual((r["status"], r["step_id"]), ("error", None))
+        self.assertTrue(r["message"].startswith("Workflow non exécuté"), r["message"])
+        self.assertNotIn("a", engine.ctx)
+
+    def test_error_max_step_runs(self):
+        _, _, r = self._run("""
+name: boucle
+steps:
+  - id: a
+    type: transform
+    expression: "'x'"
+    next: a
+""")
+        self.assertEqual((r["status"], r["step_id"]), ("error", "a"))
+        self.assertIn("boucle probable", r["message"])
+
+    def test_cancelled_avant_la_premiere_etape(self):
+        import threading
+        stop = threading.Event()
+        stop.set()
+        _, events, r = self._run("""
+name: stop
+steps:
+  - id: a
+    type: transform
+    expression: "'x'"
+""", cancel=stop)
+        self.assertEqual((r["status"], r["step_id"]), ("cancelled", "a"))
+        self.assertNotIn("step_start", [e["type"] for e in events])
+        self.assertEqual(events[-1]["type"], "workflow_cancelled")
+
+
 if __name__ == "__main__":
     unittest.main()

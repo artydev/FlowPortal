@@ -252,9 +252,18 @@ class WorkflowEngine:
         return step.get("_array_next")
 
     # ── main run loop ─────────────────────────────────────────────────────────
-    def run(self):
+    def run(self) -> dict:
+        """Exécute le workflow et renvoie son résultat :
+
+            {"status": "done" | "error" | "cancelled",
+             "message": message de l'étape end, de l'erreur ou de l'arrêt ("" sans étape end),
+             "step_id": étape où le lancement s'est terminé (None avant la première étape),
+             "ctx": self.ctx}
+
+        Les événements (event_callback) sont émis exactement comme avant ; un appelant qui ignore
+        la valeur renvoyée ne voit aucune différence."""
         try:
-            self._run()
+            return self._run()
         finally:
             try:                                  # ferme les serveurs MCP ouverts par ce workflow
                 import mcp_client
@@ -262,7 +271,10 @@ class WorkflowEngine:
             except Exception:
                 pass
 
-    def _run(self):
+    def _result(self, status: str, message: str = "", step_id: str | None = None) -> dict:
+        return {"status": status, "message": message, "step_id": step_id, "ctx": self.ctx}
+
+    def _run(self) -> dict:
         name  = self.wf.get("name", "workflow")
         desc  = self.wf.get("description", "")
         steps = self.wf.get("steps", [])
@@ -293,7 +305,9 @@ class WorkflowEngine:
             if any(level == "error" for level, _, _ in issues):
                 print(c(RED, "\n  ✗  Workflow non exécuté : corrige les erreurs ci-dessus "
                              "(python engine.py --check <fichier>).\n"))
-                return
+                first = next((line, msg) for level, line, msg in issues if level == "error")
+                where = f"ligne {first[0]} : " if first[0] else ""
+                return self._result("error", f"Workflow non exécuté : {where}{first[1]}")
 
         print(c(BOLD, "\n╔══════════════════════════════════════════════════════════╗"))
         print(c(BOLD, f"║  🔧  {name:<54}║"))
@@ -306,26 +320,27 @@ class WorkflowEngine:
         total    = len(steps)
         # Start from the first step
         current_id = steps[0].get("id", "step_1") if steps else None
+        last_id    = None
 
         while current_id:
             if self._stopped():
-                self._cancelled(current_id)
-                return
+                return self._cancelled(current_id)
             step = index.get(current_id)
             if step is None:
                 print(c(RED, f"  ✗  Unknown step id: '{current_id}'"))
                 self._emit({"type": "workflow_error",
                             "message": f"Unknown step id: '{current_id}'"})
-                return
+                return self._result("error", f"Unknown step id: '{current_id}'", current_id)
 
             step_num += 1
             if step_num > MAX_STEP_RUNS:
                 msg = f"Plus de {MAX_STEP_RUNS} étapes exécutées : boucle probable (next_if / next)"
                 print(c(RED, f"  ✗  {msg}"))
                 self._emit({"type": "workflow_error", "message": msg})
-                return
+                return self._result("error", msg, current_id)
             sid   = step.get("id",   current_id)
             stype = step.get("type", "unknown")
+            last_id = sid
 
             rule()
             print(c(BOLD, f"  [{step_num}/{total}] {sid}") + c(DIM, f"  ({stype})"))
@@ -357,7 +372,7 @@ class WorkflowEngine:
                 rule()
                 print(c(BOLD, c(GRN, "\n  ✅  Workflow complete.\n")))
                 self._emit({"type": "workflow_done"})
-                return
+                return self._result("done", msg, sid)
 
             # ── resolve params & dispatch ──────────────────────────────────
             params  = resolve_all(
@@ -387,7 +402,7 @@ class WorkflowEngine:
                 self._emit({"type": "step_error", "step_id": sid, "output": msg})
                 if not step.get("continue_on_error"):
                     self._abort()
-                    return
+                    return self._result("error", msg, sid)
                 current_id = self._next_id(step, {})
                 continue
 
@@ -399,8 +414,7 @@ class WorkflowEngine:
             self.ctx[sid] = result
 
             if self._stopped():                  # arrêt demandé pendant l'étape
-                self._cancelled(sid)
-                return
+                return self._cancelled(sid)
 
             # ── print & emit outcome ───────────────────────────────────────
             if result.get("status") == "error":
@@ -411,7 +425,7 @@ class WorkflowEngine:
                             "duration": dur, "returncode": result.get("returncode")})
                 if not step.get("continue_on_error"):
                     self._abort()
-                    return
+                    return self._result("error", raw, sid)
             else:
                 raw  = str(result.get("output", ""))
                 prev = raw[:120].replace("\n", " ⏎ ")
@@ -426,14 +440,16 @@ class WorkflowEngine:
         rule()
         print(c(BOLD, c(GRN, "\n  ✅  Workflow complete.\n")))
         self._emit({"type": "workflow_done"})
+        return self._result("done", "", last_id)
 
     def _stopped(self) -> bool:
         return self._cancel is not None and self._cancel.is_set()
 
-    def _cancelled(self, step_id):
+    def _cancelled(self, step_id) -> dict:
         rule()
         print(c(YLW, "\n  ■  Workflow arrêté à la demande de l'utilisateur.\n"))
         self._emit({"type": "workflow_cancelled", "step_id": step_id, "message": "Arrêté par l'utilisateur"})
+        return self._result("cancelled", "Arrêté par l'utilisateur", step_id)
 
     def _abort(self):
         rule()

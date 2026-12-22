@@ -1,6 +1,6 @@
 # 02.01 · Validation d'un JSON contre un schéma
 
-Étape : [02 · Sortie structurée de l'étape agent (output_schema)](../README.md) · statut : à faire
+Étape : [02 · Sortie structurée de l'étape agent (output_schema)](../README.md) · statut : fait
 
 ## Objectif
 
@@ -34,4 +34,14 @@ python evolution-graphe/lancer_tests.py 02-sortie-structuree/01-validation
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-22)
+
+- `sortie_structuree.py` est créé à la racine du dépôt, en bibliothèque standard seule.
+- Chaque erreur commence par le chemin du champ : « urgence : 7 > maximum 5 »,
+  « auteur.nom : champ obligatoire manquant », « tags[1] : 1 n'est pas un texte (string) ».
+- Un champ en plus, absent du schéma, est accepté (comme en JSON Schema).
+- `true` n'est jamais confondu avec `1`, ni pour un entier ni dans un `enum`.
+- `4.0` est refusé pour un `integer` (JSON Schema l'accepterait) : le gabarit afficherait « 4.0 ».
+- 7 tests ajoutés (`tests/test_sortie_structuree.py`, classe `ValiderTests`).

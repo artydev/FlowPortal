@@ -84,6 +84,8 @@ Toute autre clé de premier niveau est signalée comme avertissement (probable f
 | `skip_if` | non | expression Python ; si **vraie**, l'étape est **ignorée** (voir 4.3) |
 | `continue_on_error` | non | `true` = le workflow continue même si l'étape échoue |
 | `next` | non | id de l'étape suivante (défaut : l'étape suivante dans la liste) |
+| `max_visits` | non | nombre maximal de passages sur l'étape (entier ≥ 1) ; **à mettre sur toute étape `agent` d'une boucle** (voir 3.2) |
+| `on_max_visits` | non | étape où aller au passage de trop ; sans elle, le workflow s'arrête en erreur |
 | `on_approve` | non | `human_approval` seulement : étape suivante si **approuvé** |
 | `on_reject` | non | `human_approval` seulement : étape suivante si **rejeté** |
 
@@ -100,9 +102,11 @@ validation (schema.check) → s'il y a une ERREUR : le workflow n'est pas exécu
 ctx = { nom_input: {"output": str(valeur)} pour chaque input }
 courant = id de la première étape
 tant que courant :
+    si max_visits passages déjà faits : aller à on_max_visits s'il existe, sinon ARRÊT en erreur
+    visits[id] += 1       (rangé dans ctx[id].visits)
     si skip_if vrai : ctx[id] = {output:"", status:"skipped"} ; passer à l'étape suivante (règle 3.2)
     si type == end  : afficher message ; FIN du workflow
-    params = toutes les clés de l'étape (sauf id,type,skip_if,continue_on_error,description,next,on_approve,on_reject)
+    params = toutes les clés de l'étape (sauf id,type,skip_if,continue_on_error,description,next,on_approve,on_reject,max_visits,on_max_visits)
              avec {{variables}} substituées dans TOUTES les chaînes (y compris dans listes/dictionnaires)
     résultat = handler(params)  ; ctx[id] = résultat
     si résultat.status == "error" et pas continue_on_error : ABANDON ("Workflow aborted")
@@ -143,7 +147,7 @@ Règles importantes :
 Cas particuliers :
 - Une étape **ignorée** (`skip_if`) suit la même règle (`next` si présent, sinon la suivante). Un `human_approval` ignoré part sur `on_reject`.
 - **Piège des branches** : la fin d'une branche « approuvé » tombe, sans `next`, sur l'étape juste en dessous — souvent la branche « rejeté ». Termine chaque branche par `next: <étape_commune>` ou par une étape `type: end`.
-- Les boucles sont possibles avec `next` pointant en arrière (ex. corriger → retester → si échec retourner corriger), **mais** il n'y a pas de compteur : prévois toujours une sortie (`human_approval` ou `skip_if`) pour ne pas boucler indéfiniment.
+- Les boucles sont possibles avec `next` pointant en arrière (ex. corriger → retester → si échec retourner corriger), **mais** borne-les toujours avec `max_visits` sur l'étape coûteuse (l'`agent`) et `on_max_visits` vers une étape d'abandon. `{{corriger.visits}}` donne le nombre de passages. Sans limite, seul le garde-fou global (500 étapes) arrête la boucle.
 
 ### 3.3 Erreurs
 
@@ -461,7 +465,7 @@ Depuis le dossier de l'application (`workflow\`) :
 | `python engine.py workflows\mon.yaml` | exécute en terminal |
 | `python app.py` ou `FlowPortal.exe` | lance l'interface |
 
-Ce que la validation détecte : YAML invalide, `steps` vide/absent, étape non-dictionnaire, `id` manquant (avertissement) ou en double (erreur), `type` manquant/inconnu (erreur + suggestion), clé inconnue (avertissement + suggestion), paramètre **obligatoire** manquant (erreur), `next`/`on_approve`/`on_reject` visant une étape inexistante (erreur + suggestion), branche `human_approval` sans cible (avertissement), variable `{{x}}` ne correspondant à aucune étape ni entrée (avertissement).
+Ce que la validation détecte : YAML invalide, `steps` vide/absent, étape non-dictionnaire, `id` manquant (avertissement) ou en double (erreur), `type` manquant/inconnu (erreur + suggestion), clé inconnue (avertissement + suggestion), paramètre **obligatoire** manquant (erreur), `next`/`on_approve`/`on_reject`/`on_max_visits` visant une étape inexistante (erreur + suggestion), `max_visits` qui n'est pas un entier ≥ 1 (erreur), étape `agent` dans une boucle sans limite (avertissement), branche `human_approval` sans cible (avertissement), variable `{{x}}` ne correspondant à aucune étape ni entrée (avertissement).
 
 **Ce qu'elle ne détecte pas** : une étape référencée **avant** d'exister dans l'ordre d'exécution, un `skip_if` mal formé, un chemin faux, un prompt trop long, des accolades littérales. Ces points relèvent de ta relecture.
 

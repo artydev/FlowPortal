@@ -101,7 +101,7 @@ Borner chaque boucle étape par étape. Aujourd'hui seul `MAX_STEP_RUNS = 500` l
 - [x] [01.01 Compteur de passages dans ctx](01-max-visits/01-compteur/README.md) · 3 tests
 - [x] [01.02 Arrêt au-delà de max_visits](01-max-visits/02-limite/README.md) · 2 tests
 - [x] [01.03 Sortie de secours on_max_visits](01-max-visits/03-redirection/README.md) · 2 tests
-- [ ] [01.04 Validation par schema.py](01-max-visits/04-schema/README.md) · 5 tests
+- [x] [01.04 Validation par schema.py](01-max-visits/04-schema/README.md) · 5 tests
 - [ ] [01.05 Alerte : étape agent dans un cycle sans limite](01-max-visits/05-alerte-cycle-agent/README.md) · 3 tests
 
 ### 02 · Sortie structurée de l'étape agent (output_schema) (P2)

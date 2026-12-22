@@ -423,6 +423,23 @@ Mettez `true` pour que le workflow continue même si l'étape échoue :
   continue_on_error: true
 ```
 
+### `max_visits` et `on_max_visits`
+
+Une boucle (un `next` ou un `next_if` qui revient en arrière) se borne étape par étape :
+```yaml
+- id: corriger
+  type: agent
+  max_visits: 3            # 3 passages au plus
+  on_max_visits: abandon   # au passage de trop, aller ici (sinon le workflow s'arrête en erreur)
+  prompt: "Corrige : {{tester.output}}"
+  next: tester
+```
+
+- `{{corriger.visits}}` (ou `{"var": "corriger.visits"}` dans `next_if`) donne le nombre de passages, une étape
+  ignorée par `skip_if` comprise. Le passage de trop n'exécute pas l'étape et n'est pas compté.
+- `--check` avertit quand une étape `agent` est dans une boucle que rien ne limite.
+- Sans `max_visits`, le seul garde-fou reste la limite globale de 500 étapes par lancement.
+
 ---
 
 ## Fichiers

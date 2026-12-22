@@ -76,5 +76,42 @@ class JsonSchemaTests(unittest.TestCase):
         self.assertIn("category", props)
 
 
+def warnings(issues):
+    return [m for lvl, _, m in issues if lvl == "warn"]
+
+
+class MaxVisitsTests(unittest.TestCase):
+    """max_visits, on_max_visits et boucles sans limite (evolution-graphe, étape 01)."""
+
+    @staticmethod
+    def _check(extra):
+        return schema.check("name: t\nsteps:\n  - id: a\n    type: log\n    message: x\n" + extra
+                            + "  - id: fin\n    type: end\n")
+
+    def test_valide(self):
+        self.assertEqual(self._check("    max_visits: 3\n    on_max_visits: fin\n"), [])
+
+    def test_valeur_invalide_est_une_erreur_sur_sa_ligne(self):
+        for value in ("0", "-2", "trois", "2.5", "true", "null", "[3]"):
+            with self.subTest(value=value):
+                level, line, msg = self._check(f"    max_visits: {value}\n")[0]
+                self.assertEqual((level, line), ("error", 6))
+                self.assertIn("max_visits", msg)
+
+    def test_cible_inconnue_ou_soi_meme_est_une_erreur(self):
+        self.assertTrue(errors(self._check("    max_visits: 3\n    on_max_visits: fim\n")))
+        self.assertTrue(errors(self._check("    max_visits: 3\n    on_max_visits: a\n")))
+
+    def test_on_max_visits_seul_est_un_avertissement(self):
+        issues = self._check("    on_max_visits: fin\n")
+        self.assertEqual(errors(issues), [])
+        self.assertEqual(len(warnings(issues)), 1)
+
+    def test_schema_json(self):
+        for variant in schema.json_schema()["properties"]["steps"]["items"]["oneOf"]:
+            self.assertEqual(variant["properties"]["max_visits"]["type"], "integer")
+            self.assertIn("on_max_visits", variant["properties"])
+
+
 if __name__ == "__main__":
     unittest.main()

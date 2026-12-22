@@ -201,5 +201,36 @@ steps:
                 self.assertEqual(engine.WorkflowEngine(str(parent)).run()["message"], "vu m")
 
 
+class ReglesTests(unittest.TestCase):
+    """05.03 : append, add et merge."""
+
+    def fusionner(self, ancienne, valeur, type_, regle):
+        return etat.fusionner(ancienne, valeur, {"type": type_, "reduce": regle})
+
+    def test_append_ajoute_un_element(self):
+        avant = ["a"]
+        self.assertEqual(self.fusionner(avant, "b", "list", "append"), ["a", "b"])
+        self.assertEqual(self.fusionner(avant, ["b", "c"], "list", "append"), ["a", ["b", "c"]])
+        self.assertEqual(self.fusionner(avant, {"n": 1}, "list", "append"), ["a", {"n": 1}])
+        self.assertEqual(avant, ["a"])
+
+    def test_add(self):
+        self.assertEqual(self.fusionner(2, "5", "integer", "add"), 7)
+        self.assertEqual(self.fusionner(2, -0.5, "number", "add"), 1.5)
+        with self.assertRaises(ValueError):
+            self.fusionner(2, "x", "integer", "add")
+
+    def test_merge(self):
+        avant = {"os": "linux", "disque": {"c": 1}}
+        self.assertEqual(self.fusionner(avant, '{"ram": 16, "disque": {"d": 2}}', "dict", "merge"),
+                         {"os": "linux", "ram": 16, "disque": {"d": 2}})
+        self.assertEqual(avant, {"os": "linux", "disque": {"c": 1}})
+        with self.assertRaises(ValueError):
+            self.fusionner(avant, "[1]", "dict", "merge")
+
+    def test_replace_par_defaut(self):
+        self.assertEqual(etat.fusionner(["a"], ["b"], {"type": "list"}), ["b"])
+
+
 if __name__ == "__main__":
     unittest.main()

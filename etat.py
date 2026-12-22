@@ -16,6 +16,9 @@ import json
 # type → valeur de départ sans `default`
 TYPES = {"string": "", "integer": 0, "number": 0, "boolean": False, "list": [], "dict": {}}
 
+# règle de fusion → types de variable qui l'acceptent
+REGLES = {"replace": tuple(TYPES), "append": ("list",), "add": ("integer", "number"), "merge": ("dict",)}
+
 
 def donnee(valeur):
     """Copie d'une valeur, réduite aux types de JSON : une variable ne partage rien avec le résultat d'une étape, et
@@ -106,5 +109,14 @@ def valeurs_initiales(declarations) -> dict:
 
 
 def fusionner(ancienne, valeur, declaration: dict):
-    """Nouvelle valeur d'une variable, selon sa règle de fusion. ValueError si la valeur ne convient pas."""
-    return convertir(valeur, declaration["type"])
+    """Nouvelle valeur d'une variable, selon sa règle de fusion. ValueError si la valeur ne convient pas.
+    `ancienne` n'est jamais modifiée."""
+    regle = declaration.get("reduce", "replace")
+    if regle == "append":
+        return [*ancienne, donnee(valeur)]        # un seul élément, même si la valeur est une liste
+    valeur = convertir(valeur, declaration["type"])
+    if regle == "add":
+        return ancienne + valeur
+    if regle == "merge":
+        return {**ancienne, **valeur}
+    return valeur

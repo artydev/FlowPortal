@@ -18,6 +18,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import engine  # noqa: E402
+import friendly  # noqa: E402
+import schema  # noqa: E402
 import sortie_structuree  # noqa: E402
 
 
@@ -207,6 +209,76 @@ class ConsigneTests(AvecFauxCSAgent):
         self.lancer("non", reponse("doc"))
         self.assertTrue(self.prompts[1].startswith("Que faire de l'imprimante ?"))
         self.assertIn("aucun objet JSON lisible", self.prompts[1])
+
+
+class ControleTests(unittest.TestCase):
+    """06.04 : contrôle par `engine.py --check`."""
+
+    @staticmethod
+    def _check(*lignes):
+        return schema.check("name: t\nsteps:\n  - id: r\n    type: route\n"
+                            + "".join(f"    {ligne}\n" for ligne in lignes)
+                            + "  - id: code\n    type: end\n  - id: doc\n    type: end\n")
+
+    def test_route_correcte(self):
+        self.assertEqual(self._check("question: q", 'choices: {code: "a", doc: "b"}', "default: doc"), [])
+
+    def test_erreurs_sur_leur_ligne(self):
+        for attendu, ligne, lignes in (
+                ("« question » manquant", 3, ['choices: {code: "a"}', "default: doc"]),
+                ("« choices » manquant", 3, ["question: q", "default: doc"]),
+                ("« question » doit être un texte", 5, ["question:", 'choices: {code: "a"}', "default: doc"]),
+                ("dictionnaire non vide", 6, ["question: q", "choices: {}", "default: doc"]),
+                ("dictionnaire non vide", 6, ["question: q", "choices: [code, doc]", "default: doc"]),
+                ("dictionnaire non vide", 6, ["question: q", "choices:", "default: doc"]),
+                ("vouliez-vous dire « code »", 6, ["question: q", 'choices: {cod: "a"}', "default: doc"]),
+                ("le choix « True » doit être un texte", 6, ["question: q", 'choices: {yes: "a"}', "default: doc"]),
+                ("la description de « code »", 6, ["question: q", "choices: {code: {a: b}}", "default: doc"]),
+                ("vouliez-vous dire « doc »", 7, ["question: q", 'choices: {code: "a"}', "default: docs"]),
+                ("« default: None » ne désigne", 7, ["question: q", 'choices: {code: "a"}', "default:"]),
+                ("« default: {{x}} » ne désigne", 7, ["question: q", 'choices: {code: "a"}', 'default: "{{x}}"'])):
+            with self.subTest(attendu=attendu, lignes=lignes):
+                trouves = [(lvl, line) for lvl, line, m in self._check(*lignes) if attendu in m]
+                self.assertEqual(trouves, [("error", ligne)])
+
+    def test_avertissements(self):
+        for attendu, lignes in (
+                ("le premier (« code ») sera suivi", ["question: q", 'choices: {code: "a", doc: "b"}']),
+                ("n'a pas de description", ["question: q", "choices: {code: }", "default: doc"]),
+                ("« next » est sans effet", ["question: q", 'choices: {code: "a"}', "default: doc", "next: doc"])):
+            with self.subTest(attendu=attendu):
+                (niveau, _, message), = self._check(*lignes)
+                self.assertEqual(niveau, "warn")
+                self.assertIn(attendu, message)
+                self.assertNotIn("à revoir", friendly.friendly_problem(message))
+
+    def test_schema_json(self):
+        variantes = {v["properties"]["type"]["const"]: v
+                     for v in schema.json_schema()["properties"]["steps"]["items"]["oneOf"]}
+        self.assertEqual(variantes["route"]["properties"]["choices"]["type"], "object")
+        self.assertLessEqual({"question", "choices"}, set(variantes["route"]["required"]))
+
+
+class ExempleTests(AvecFauxCSAgent):
+    """workflows/tri_demandes.yaml, avec un faux CSAgent."""
+
+    def _lancer_exemple(self, *reponses):
+        self.reponses[:] = [("thought", r) for r in reponses]
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch("nodes.agent_node.READY_WAIT", None), \
+                mock.patch.dict("nodes.agent_node._settings", {"url": self.url}):
+            return engine.WorkflowEngine(str(ROOT / "workflows" / "tri_demandes.yaml"),
+                                         input_wait=lambda demande: {"cancelled": True}).run()
+
+    def test_vers_la_procedure(self):
+        r = self._lancer_exemple(reponse("recherche_doc", "procédure"), "1. Ouvrir une session…")
+        self.assertEqual((r["status"], r["message"]), ("done", "Demande traitée par « recherche_doc » (procédure)"))
+        self.assertIn("Donne la procédure", self.prompts[1])
+        self.assertNotIn("analyse_code", r["ctx"])
+
+    def test_vers_un_humain(self):
+        r = self._lancer_exemple("?", "?")
+        self.assertEqual(r["step_id"], "humain")                      # saisie annulée par le test
+        self.assertEqual(r["ctx"]["aiguillage"]["choix"], "humain")
 
 
 if __name__ == "__main__":

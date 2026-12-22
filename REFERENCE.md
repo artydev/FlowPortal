@@ -115,6 +115,19 @@ Exécute un script Python (fichier ou code inline) avec l'interpréteur embarqu�
 - `cwd` : dossier d'exécution (défaut : dossier de travail)
 - `timeout` : secondes avant arrêt du processus (défaut 60)
 
+### route
+Demande à CSAgent de choisir l'étape suivante parmi des branches déclarées ; sortie : le choix.
+
+- `question` *(obligatoire)* : question posée à CSAgent (accepte les {{variables}})
+- `choices` *(obligatoire)* : branches possibles : {id d'étape: description}, la description aide CSAgent à choisir
+- `default` : id de l'étape suivie si CSAgent ne répond pas par l'un des choix (défaut : le premier choix)
+- `csagent_url` : URL de CSAgent (défaut : comme l'étape agent)
+- `csagent_key` : clé d'API (défaut demo-secret)
+- `timeout` : secondes sans donnée avant abandon (défaut 180)
+- `auto_confirm` : true = approuver automatiquement les demandes de confirmation de CSAgent
+
+Autres champs produits : `{{id.choix}}` (comme `output`) et `{{id.raison}}`, la raison donnée par CSAgent.
+
 ### shell
 Exécute une commande shell (cmd.exe sous Windows, bash ailleurs).
 

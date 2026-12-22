@@ -240,6 +240,38 @@ def _suggest(word, choices) -> str:
     return f" — vouliez-vous dire « {close[0]} » ?" if close else ""
 
 
+def _verifier_route(step: dict, ids: list) -> list:
+    """Problèmes propres à une étape `route` : [(niveau, clé concernée, message)]."""
+    out = []
+    question, choices = step.get("question"), step.get("choices")
+    if "question" in step and not (isinstance(question, str) and question.strip()):
+        out.append(("error", "question", "« question » doit être un texte non vide"))
+    if "choices" in step and not (isinstance(choices, dict) and choices):
+        out.append(("error", "choices", "« choices » doit être un dictionnaire non vide {id d'étape: description}"))
+    for choix, description in (choices if isinstance(choices, dict) else {}).items():
+        if not isinstance(choix, str):
+            out.append(("error", "choices", f"« choices » : le choix « {choix} » doit être un texte (entre guillemets)"))
+        elif choix not in ids:
+            out.append(("error", "choices",
+                        f"« choices » : « {choix} » ne désigne aucune étape{_suggest(choix, ids)}"))
+        if isinstance(description, (dict, list)):
+            out.append(("error", "choices", f"« choices » : la description de « {choix} » doit être un texte"))
+        elif not str("" if description is None else description).strip():
+            out.append(("warn", "choices",
+                        f"« choices » : « {choix} » n'a pas de description, CSAgent ne choisira que d'après ce nom"))
+    if "default" in step:
+        if step["default"] not in ids:
+            out.append(("error", "default", f"« default: {step['default']} » ne désigne aucune étape"
+                                            f"{_suggest(step['default'], ids)}"))
+    elif isinstance(choices, dict) and choices:
+        out.append(("warn", "choices", f"« default » absent : si CSAgent ne répond pas par l'un des choix, le premier "
+                                       f"(« {next(iter(choices))} ») sera suivi"))
+    for key in ("next", "next_if", "on_approve", "on_reject"):
+        if key in step:
+            out.append(("warn", key, f"« {key} » est sans effet sur une étape route : la suite est l'un des « choices »"))
+    return out
+
+
 def check(text: str) -> list:
     """Valide un workflow. Retourne [(niveau, ligne|None, message)], niveau = 'error' | 'warn'."""
     issues = []
@@ -352,6 +384,9 @@ def check(text: str) -> list:
         if "output_schema" in params and "output_schema" in step:
             for level, msg in sortie_structuree.verifier_schema(step["output_schema"]):
                 add(level, sp.get("output_schema", start), f"{label} : {msg}")
+        if stype == "route":
+            for level, key, msg in _verifier_route(step, ids):
+                add(level, sp.get(key, start), f"{label} : {msg}")
         if stype == "workflow":
             if "path" in step and not (isinstance(step["path"], str) and step["path"].strip()):
                 add("error", sp.get("path", start), f"{label} : « path » doit être un nom de fichier (texte)")

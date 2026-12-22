@@ -14,6 +14,7 @@
 </div>
 
 <dialog id="workflow-panel-dialog"><div class="workflow-panel" id="workflow-panel"></div></dialog>
+<template id="panel-tabs-template"><div class="tab-bar panel-tabs" role="tablist" aria-label="Affichage du workflow"><button role="tab" id="tab-etapes" aria-controls="panel-etapes" aria-selected="true">Étapes</button><button role="tab" id="tab-graphe" aria-controls="panel-graphe" aria-selected="false">Graphe</button></div></template>
 
 <dialog id="fullscreen-editor-dialog" class="fullscreen"><div class="fullscreen-panel"><div class="fullscreen-header"><div><h2 id="fullscreen-editor-title"></h2><span id="fullscreen-editor-status"></span></div><div class="button-row"><button class="button-secondary" id="fullscreen-editor-revert-button">Annuler les modifications</button><button class="button-primary" id="fullscreen-editor-save-button">Enregistrer</button><button class="button-secondary" id="fullscreen-editor-close-button">Fermer</button></div></div><div class="editor-body"><div class="editor-wrap"><pre class="editor-highlight" id="fullscreen-editor-highlight" aria-hidden="true"></pre><textarea class="yaml-textarea fullscreen" id="fullscreen-editor-textarea" spellcheck="false" wrap="off" aria-label="Éditeur YAML"></textarea></div><aside id="fullscreen-editor-side"><div class="tab-bar side-tabs" role="tablist"><button role="tab" id="fullscreen-tab-issues" aria-selected="true">Problèmes</button><button role="tab" id="fullscreen-tab-assistant" aria-selected="false">Assistant</button></div><div id="fullscreen-issue-list"></div>
 <div id="assistant-pane" hidden><div id="assistant-messages" aria-live="polite"></div><div id="assistant-proposal"></div><div id="assistant-approval-gate"></div>
@@ -41,6 +42,8 @@
 <script src="/core.js"></script>
 <script src="/html-template.js"></script>
 <script src="/state.js"></script>
+<script src="/graph-layout.js"></script>
+<script src="/graph-view.js"></script>
 <script src="/workflow-list.js"></script>
 <script src="/workflow-panel.js"></script>
 <script src="/voice.js"></script>

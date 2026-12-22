@@ -182,6 +182,7 @@ def load_workflow(path: str) -> dict:
                 "prompt":      step.get("prompt", ""),
                 "message":     step.get("message", ""),
                 "next":        step.get("next", ""),
+                "next_if":     step.get("next_if"),            # branches, pour le graphe de l'interface classique
                 "on_approve":  step.get("on_approve", ""),
                 "on_reject":   step.get("on_reject", ""),
                 "skip_if":     step.get("skip_if", ""),
@@ -407,6 +408,15 @@ def portal_list() -> dict:
 @eel.expose
 def portal_read(filename: str) -> dict:
     return PORTAL.read_yaml(filename)
+
+
+@eel.expose
+def portal_graph(filename: str) -> dict:
+    """Étapes, liens et boucles d'un workflow, pour l'onglet « Graphe »."""
+    try:
+        return {"ok": True, **PORTAL.graph(filename)}
+    except _portal.PortalError as exc:
+        return {"ok": False, "error": str(exc)}
 
 
 @eel.expose

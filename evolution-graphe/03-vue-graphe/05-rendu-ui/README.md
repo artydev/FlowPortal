@@ -1,6 +1,6 @@
 # 03.05 · Onglet Graphe dans ui/portal.html
 
-Étape : [03 · Vue graphe dans le portail](../README.md) · statut : à faire
+Étape : [03 · Vue graphe dans le portail](../README.md) · statut : fait
 
 ## Objectif
 
@@ -31,13 +31,22 @@ python evolution-graphe/lancer_tests.py 03-vue-graphe/05-rendu-ui
 
 ## Vérification manuelle
 
-- [ ] `demo_routing.yaml` : les trois branches de `next_if` apparaissent avec leur libellé
-- [ ] `demo_autofix.yaml` réécrit (étape 01) : le cycle est mis en évidence avec « max 3 »
-- [ ] un lancement en cours surligne l'étape active en temps réel
-- [ ] un lancement passé montre le chemin parcouru
-- [ ] lisible en thème clair et sombre, et à 720 px de large
+- [x] `demo_routing.yaml` : les trois branches de `next_if` apparaissent avec leur libellé
+- [x] `demo_autofix.yaml` réécrit (étape 01) : le cycle est mis en évidence avec « max 3 »
+- [x] un lancement en cours surligne l'étape active en temps réel
+- [x] un lancement passé montre le chemin parcouru
+- [x] lisible en thème clair et sombre, et à 720 px de large
 
 ## Fini quand
 
-- [ ] vérification manuelle faite
-- [ ] fonctionne sans accès réseau (exe compilé)
+- [x] vérification manuelle faite
+- [ ] fonctionne sans accès réseau (exe compilé) : aucune requête externe depuis les sources, exécutable à vérifier
+
+## Réalisation (2026-12-22)
+
+- Route `portal_graph` dans `app.py`, onglet dans le panneau et dans le résultat d'un lancement.
+- `ui/graph-layout.js` calcule les positions, sans DOM : c'est le seul fichier à remplacer pour passer à dagre.
+  `ui/graph-view.js` dessine.
+- Les flèches ne passent jamais sur une étape ; les retours de boucle contournent par la droite.
+- Chaque état a une couleur et un pictogramme ; la liste des étapes reste disponible dans l'onglet voisin.
+- Vérification manuelle faite dans Chromium, sur les sources. L'exécutable compilé n'a pas été construit.

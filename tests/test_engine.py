@@ -159,6 +159,28 @@ class NonRegressionRoutageTests(unittest.TestCase):
     def _starts(events):
         return [e["step_id"] for e in events if e["type"] == "step_start"]
 
+    def test_workflow_start_transmet_next_if(self):
+        """Étape 03.03 : l'interface reçoit les branches de next_if au démarrage."""
+        _, events = self._run("""
+name: d
+steps:
+  - id: statut
+    type: transform
+    expression: "'VERT'"
+    next_if:
+      - when: {"==": [{"var": "statut.output"}, "ROUGE"]}
+        goto: alerte
+      - goto: fin
+  - id: alerte
+    type: log
+    message: "x"
+  - id: fin
+    type: end
+""")
+        steps = {s["id"]: s for s in next(e for e in events if e["type"] == "workflow_start")["steps"]}
+        self.assertEqual([b.get("goto") for b in steps["statut"]["next_if"]], ["alerte", "fin"])
+        self.assertIsNone(steps["fin"]["next_if"])
+
     def test_next_if_choisit_la_premiere_branche_vraie(self):
         _, events = self._run("""
 name: routage

@@ -532,3 +532,35 @@ test("categoryHue utilise les catégories déclarées et accepte une catégorie 
   assert.equal(core.categoryHue("Démo"), core.categoryHue("Démo"));
   assert.ok(Number.isInteger(core.categoryHue("Nouvelle")) && core.categoryHue("Nouvelle") >= 0 && core.categoryHue("Nouvelle") < 360);
 });
+
+test("vue graphe : wrapText, countVisits, formatPath", () => {
+  assert.deepEqual(core.wrapText("Lit", 10, 2), ["Lit"]);
+  assert.deepEqual(core.wrapText("Création du script cassé", 12, 2), ["Création du", "script cassé"]);
+  assert.deepEqual(core.wrapText("un deux trois quatre cinq", 9, 2), ["un deux", "trois…"]);
+  assert.deepEqual(core.wrapText("anticonstitutionnellement", 10, 2), ["anticonst…"]);
+  assert.deepEqual(core.wrapText("", 10, 2), [""]);
+  assert.deepEqual([...core.countVisits(["a", "b", "a"])], [["a", 2], ["b", 1]]);
+  assert.equal(core.formatPath(["a", "a", "fin"]), "a ×2 → fin");
+  assert.equal(core.formatPath([]), "aucune étape démarrée");
+  assert.equal(core.formatPath(["a", "b", "c", "d", "e", "f"], 4), "a → b → … (2 de plus) … → e → f");
+});
+
+test("vue graphe : findPathEdges suit les liens directs et les étapes sautées", () => {
+  const graph = deepFreeze({
+    nodes: ["a", "b", "c", "d"].map((id) => ({ id })),
+    edges: [["a", "b"], ["b", "c"], ["c", "a"], ["c", "d"]].map(([from, to]) => ({ from, to })),
+  });
+  assert.deepEqual(core.findPathEdges(graph, ["a", "b", "c", "a", "b", "c", "d"], []), [
+    ["a", "b"], ["b", "c"], ["c", "a"], ["c", "d"],
+  ]);
+  assert.deepEqual(core.findPathEdges(graph, ["a", "c"], ["b"]), [["b", "c"], ["a", "b"]]);
+  assert.deepEqual(core.findPathEdges(graph, ["a", "c"], []), []); // lien disparu : rien n'est inventé
+  assert.deepEqual(core.findPathEdges(graph, ["b"], ["a"]), [["a", "b"]]); // première étape sautée
+  assert.deepEqual(core.findPathEdges(graph, [], []), []);
+});
+
+test("vue graphe : describeLoops", () => {
+  const nodes = [{ id: "a", max_visits: null }, { id: "b", max_visits: 3 }];
+  assert.deepEqual(core.describeLoops({ nodes, cycles: [["a", "b"]] }), ["Boucle : a, b (max 3 sur b)."]);
+  assert.deepEqual(core.describeLoops({ nodes, cycles: [["a"]] }), ["Boucle : a (aucun max_visits)."]);
+});

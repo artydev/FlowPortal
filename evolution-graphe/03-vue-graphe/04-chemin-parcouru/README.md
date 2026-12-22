@@ -1,6 +1,6 @@
 # 03.04 · Chemin parcouru enregistré dans l'historique
 
-Étape : [03 · Vue graphe dans le portail](../README.md) · statut : à faire
+Étape : [03 · Vue graphe dans le portail](../README.md) · statut : fait
 
 ## Objectif
 
@@ -27,4 +27,13 @@ python evolution-graphe/lancer_tests.py 03-vue-graphe/04-chemin-parcouru
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-22)
+
+- `RunRecorder` note l'étape à chaque `step_start` et écrit `path` dans `runs.jsonl`.
+- La limite est la constante `MAX_PATH = 500` de `portal.py`, qui n'importe pas le moteur.
+- Une étape sautée (`skip_if`, `max_visits`) ne démarre pas : elle n'est pas dans `path`. La vue graphe (05) retrouve
+  les arêtes qui passent par elle.
+- Les lancements déjà enregistrés n'ont pas de `path` ; ils restent lisibles.
+- 2 tests ajoutés à `tests/test_portal.py` (classe `RecorderTests`).

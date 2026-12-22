@@ -1,6 +1,6 @@
 # 03.01 · Portal.graph(nom) : nœuds et arêtes
 
-Étape : [03 · Vue graphe dans le portail](../README.md) · statut : à faire
+Étape : [03 · Vue graphe dans le portail](../README.md) · statut : fait
 
 ## Objectif
 
@@ -33,4 +33,17 @@ python evolution-graphe/lancer_tests.py 03-vue-graphe/01-api-graphe
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-22)
+
+- `schema.aretes()` existait depuis 01.05 : chaque arête porte maintenant un `label` (règle résumée, « sinon »,
+  « approuvé », « refusé », « max 3 atteint »). Le même code sert donc à `--check` et au portail.
+- `jsonlogic.resume()` écrit une règle en clair : `{"==": [{"var": "statut.output"}, "ROUGE"]}` devient
+  « statut = ROUGE ».
+- Un sixième type d'arête existe, `max_visits` : la sortie de secours `on_max_visits` de l'étape 01.
+- La suite prise quand aucune branche de `next_if` ne convient (`next` ou l'étape suivante) est libellée « sinon ».
+- Un workflow qui contient une erreur (cible inexistante…) est quand même dessiné ; un fichier illisible lève
+  `PortalError`.
+- 9 tests ajoutés : `tests/test_portal.py` (classe `GraphTests`, dont tous les workflows livrés) et
+  `tests/test_jsonlogic.py` (classe `ResumeTests`).

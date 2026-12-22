@@ -20,6 +20,7 @@ import re
 
 import yaml
 
+import jsonlogic
 import sortie_structuree
 from nodes import PARAMS, REGISTRY, SUMMARIES
 
@@ -108,8 +109,9 @@ def allowed_keys(step_type: str) -> dict:
 
 # ── graphe des étapes ─────────────────────────────────────────────────────────
 def aretes(steps: list) -> list:
-    """Arêtes du graphe d'un workflow : [{"from", "to", "kind"}], dans l'ordre du YAML.
+    """Arêtes du graphe d'un workflow : [{"from", "to", "kind", "label"}], dans l'ordre du YAML.
 
+    label : texte à afficher sur l'arête (règle résumée, « sinon », « approuvé »…), vide si la suite est simple.
     kind : next | sequence (étape suivante de la liste) | condition (branche de next_if) |
     approve | reject | max_visits (sortie on_max_visits). Suit les règles de WorkflowEngine._next_id ;
     une cible inexistante est ignorée (check() la signale)."""
@@ -117,31 +119,33 @@ def aretes(steps: list) -> list:
     ids = [s.get("id") for s in steps]
     out = []
 
-    def add(source, target, kind):
+    def add(source, target, kind, label=""):
         if source and target and target in ids:
-            out.append({"from": source, "to": target, "kind": kind})
+            out.append({"from": source, "to": target, "kind": kind, "label": label})
 
     for i, step in enumerate(steps):
         sid, stype = step.get("id"), step.get("type")
         if "max_visits" in step:
-            add(sid, step.get("on_max_visits"), "max_visits")
+            add(sid, step.get("on_max_visits"), "max_visits", f"max {step['max_visits']} atteint")
         if stype == "end":
             continue
         if stype == "human_approval":
-            add(sid, step.get("on_approve"), "approve")
-            add(sid, step.get("on_reject"), "reject")
+            add(sid, step.get("on_approve"), "approve", "approuvé")
+            add(sid, step.get("on_reject"), "reject", "refusé")
             continue
         branches = step.get("next_if")
         branches = [b for b in branches if isinstance(b, dict)] if isinstance(branches, list) else []
         for branch in branches:
-            add(sid, branch.get("goto"), "condition")
+            add(sid, branch.get("goto"), "condition",
+                jsonlogic.resume(branch["when"]) if "when" in branch else "sinon")
             if "when" not in branch:             # branche par défaut : la suite n'est jamais atteinte
                 break
-        else:
+        else:                                    # aucune branche ne convient : next, sinon l'ordre du fichier
+            label = "sinon" if branches else ""
             if "next" in step:
-                add(sid, step["next"], "next")
+                add(sid, step["next"], "next", label)
             elif i + 1 < len(steps):
-                add(sid, ids[i + 1], "sequence")
+                add(sid, ids[i + 1], "sequence", label)
     return out
 
 

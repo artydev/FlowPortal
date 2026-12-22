@@ -111,3 +111,45 @@ def apply(rule, data=None):
     if op not in _OPS:
         raise ValueError(f"opérateur JsonLogic inconnu : {op}")
     return _OPS[op](*args)
+
+
+# ── lecture d'une règle par un humain (libellés de la vue graphe) ─────────────
+_INFIXES = {"==": "=", "===": "=", "!=": "≠", "!==": "≠", ">": ">", ">=": "≥", "<": "<", "<=": "≤",
+            "in": "dans", "and": "et", "or": "ou", "+": "+", "-": "-", "*": "×", "/": "/", "%": "%"}
+
+
+def resume(rule) -> str:
+    """Résumé lisible d'une règle, sans l'évaluer : {"==": [{"var": "statut.output"}, "ROUGE"]} → « statut = ROUGE ».
+
+    Ne lève jamais d'exception : une règle mal formée est rendue telle quelle."""
+    if isinstance(rule, bool):
+        return "vrai" if rule else "faux"
+    if rule is None:
+        return "rien"
+    if rule == "":
+        return "vide"
+    if isinstance(rule, (list, tuple)):
+        return ", ".join(resume(r) for r in rule)
+    if not isinstance(rule, dict) or len(rule) != 1:
+        return str(rule)
+    op, values = next(iter(rule.items()))
+    if not isinstance(values, (list, tuple)):
+        values = [values]
+    if op == "var":
+        path = str(values[0]) if values else ""
+        return path[:-len(".output")] if path.endswith(".output") else path
+    args = [_operande(v, op) for v in values]
+    if op == "!!" and len(args) == 1:
+        return resume(values[0])
+    if op == "!" and len(args) == 1:
+        return f"non {args[0]}"
+    if op in _INFIXES and len(args) > 1:
+        return f" {_INFIXES[op]} ".join(args)
+    return f"{op}({', '.join(args)})"
+
+
+def _operande(value, op: str) -> str:
+    """Opérande de `op`, entre parenthèses s'il contient lui-même un opérateur (sauf une comparaison dans et / ou)."""
+    inner = next(iter(value)) if isinstance(value, dict) and len(value) == 1 else None
+    simple = inner not in _INFIXES or (op in ("and", "or") and inner not in ("and", "or"))
+    return resume(value) if simple else f"({resume(value)})"

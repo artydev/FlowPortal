@@ -155,6 +155,19 @@ class AppPortalTests(unittest.TestCase):
         self.assertEqual([c["filename"] for c in data["cards"]], ["mini.yaml"])
         self.assertFalse(data["busy"])
 
+    def test_portal_graph(self):
+        res = self.fake.exposed["portal_graph"]("mini.yaml")
+        self.assertTrue(res["ok"])
+        self.assertEqual([n["id"] for n in res["nodes"]], ["ecrire", "fin"])
+        self.assertEqual(res["cycles"], [])
+        self.assertFalse(self.app.portal_graph("absent.yaml")["ok"])
+
+    def test_load_workflow_transmet_next_if(self):
+        path = ROOT / "workflows" / "demo_routing.yaml"
+        steps = {s["id"]: s for s in self.app.load_workflow(str(path))["steps"]}
+        self.assertEqual([b["goto"] for b in steps["statut"]["next_if"]], ["escalade", "surveiller", "fin"])
+        self.assertIsNone(steps["fin"]["next_if"])
+
     def test_portal_run_with_inputs_is_recorded(self):
         res = self.app.portal_run("mini.yaml", {"nom": "Salvatore", "inconnu": "x"})
         self.assertTrue(res["ok"], res)
@@ -372,6 +385,19 @@ class AppPortalTests(unittest.TestCase):
         with mock.patch("subprocess.Popen") as popen, mock.patch.object(self.app.sys, "platform", "linux"):
             self.assertTrue(self.app.portal_open_file("tmp/ok.txt")["ok"])
             self.assertTrue(popen.called)
+
+
+class GraphPageTests(unittest.TestCase):
+
+    def test_le_portail_charge_la_vue_graphe_dans_l_ordre(self):
+        page = (ROOT / "ui" / "portal.html").read_text(encoding="utf-8")
+        order = [page.index(f'src="/{name}.js"') for name in ("state", "graph-layout", "graph-view", "workflow-panel")]
+        self.assertEqual(order, sorted(order))
+
+    def test_la_disposition_reste_separee_du_dessin(self):
+        code = (ROOT / "ui" / "graph-layout.js").read_text(encoding="utf-8")
+        for mot in ("document", "innerHTML", "appState", "callBackend"):
+            self.assertNotIn(mot, code)
 
 
 if __name__ == "__main__":

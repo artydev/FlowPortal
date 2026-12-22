@@ -702,8 +702,96 @@ function capTimelineSteps(steps, max = 11) {
 }
 
 /* ── Export pour les tests Node ────────────────────────────────────────── */
+/* ── Vue graphe ────────────────────────────────────────────────────────── */
+/** Répartit un texte sur `maxLines` lignes de `maxChars` caractères au plus, sans couper les mots si possible ; la dernière finit par « … » s'il en reste. */
+function wrapText(text, maxChars, maxLines) {
+  const lines = [""];
+  for (const word of String(text).split(/\s+/).filter(Boolean)) {
+    const last = lines[lines.length - 1];
+    if (!last) lines[lines.length - 1] = word;
+    else if (last.length + 1 + word.length <= maxChars)
+      lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
+  }
+  const kept = lines.slice(0, maxLines);
+  return kept.map((line, i) => {
+    const cut = i == maxLines - 1 && lines.length > maxLines;
+    return cut || line.length > maxChars
+      ? `${line.slice(0, maxChars - 1).trimEnd()}…`
+      : line;
+  });
+}
+
+/** Nombre de passages par étape dans un chemin : Map { id → nombre }. */
+function countVisits(path) {
+  const visits = new Map();
+  for (const id of path) visits.set(id, (visits.get(id) || 0) + 1);
+  return visits;
+}
+
+/**
+ * Flèches suivies par un lancement : [[de, vers], …]. `path` ne contient que les étapes démarrées ;
+ * entre deux étapes sans lien direct, on passe par les étapes sautées (`skippedIds`).
+ */
+function findPathEdges(graph, path, skippedIds) {
+  const skipped = new Set(skippedIds),
+    first = graph.nodes[0] && graph.nodes[0].id,
+    stops = skipped.has(first) && path[0] != first ? [first, ...path] : path,
+    taken = new Map();
+  for (let i = 1; i < stops.length; i++) {
+    // parcours en largeur : le lien direct d'abord, puis le plus court détour par des étapes sautées
+    const cameFrom = new Map(),
+      queue = [stops[i - 1]];
+    while (queue.length && !cameFrom.has(stops[i])) {
+      const id = queue.shift();
+      for (const edge of graph.edges) {
+        if (edge.from != id || cameFrom.has(edge.to)) continue;
+        cameFrom.set(edge.to, id);
+        if (skipped.has(edge.to)) queue.push(edge.to);
+      }
+    }
+    if (!cameFrom.has(stops[i])) continue; // le workflow a changé depuis
+    let to = stops[i];
+    do {
+      const from = cameFrom.get(to);
+      taken.set(JSON.stringify([from, to]), [from, to]);
+      to = from;
+    } while (to != stops[i - 1]);
+  }
+  return [...taken.values()];
+}
+
+/** Une phrase par boucle du graphe, avec ses limites. */
+function describeLoops(graph) {
+  return graph.cycles.map((ids) => {
+    const limits = graph.nodes
+      .filter((node) => ids.includes(node.id) && node.max_visits != null)
+      .map((node) => `max ${node.max_visits} sur ${node.id}`);
+    return `Boucle : ${ids.join(", ")} (${limits.join(", ") || "aucun max_visits"}).`;
+  });
+}
+
+/** Chemin en texte : « a → b → c », les répétitions sur place en « a ×3 », coupé au milieu s'il est long. */
+function formatPath(path, max = 24) {
+  const groups = [];
+  for (const id of path) {
+    const last = groups[groups.length - 1];
+    if (last && last.id == id) last.count++;
+    else groups.push({ id, count: 1 });
+  }
+  const parts = groups.map(({ id, count }) => (count > 1 ? `${id} ×${count}` : id));
+  if (parts.length > max)
+    parts.splice(max / 2, parts.length - max, `… (${parts.length - max} de plus) …`);
+  return parts.join(" → ") || "aucune étape démarrée";
+}
+
 if (typeof module !== "undefined" && module.exports)
   module.exports = {
+    wrapText,
+    countVisits,
+    findPathEdges,
+    describeLoops,
+    formatPath,
     capTimelineSteps,
     formatDuration,
     formatTimeAgo,

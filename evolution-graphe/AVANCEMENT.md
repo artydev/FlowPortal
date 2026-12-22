@@ -55,7 +55,7 @@ flowchart LR
 | 00 | [Socle commun](00-socle/README.md) | prérequis | Phase 0 | — | 3/3 | 12 | fait |
 | 01 | [Limite de passages par étape (max_visits)](01-max-visits/README.md) | P1 | Phase 1 | 00 | 5/5 | 15 | fait |
 | 02 | [Sortie structurée de l'étape agent (output_schema)](02-sortie-structuree/README.md) | P2 | Phase 1 | 00 | 6/6 | 22 | fait |
-| 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 0/5 | 12 | à faire |
+| 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 5/5 | 12 | fait |
 | 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 0/6 | 13 | à faire |
 | 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 0/6 | 15 | à faire |
 | 06 | [Étape route : le LLM choisit parmi des branches déclarées](06-etape-route/README.md) | P8 | Phase 2 | 02, 03 | 0/5 | 10 | à faire |
@@ -119,11 +119,11 @@ Faire renvoyer à l'étape `agent` un JSON vérifié, rangé dans `ctx[id]['data
 
 Rendre le graphe visible : un onglet **Graphe** dans le panneau d'un workflow, généré à partir du YAML, avec les cycles mis en évidence, l'étape en cours surlignée pendant un lancement et le chemin parcouru dans l'historique. La logique (`Portal.graph`) reste testable sans navigateur, comme le reste de `portal.py`.
 
-- [ ] [03.01 Portal.graph(nom) : nœuds et arêtes](03-vue-graphe/01-api-graphe/README.md) · 5 tests
-- [ ] [03.02 Cycles et limites](03-vue-graphe/02-cycles/README.md) · 3 tests
-- [ ] [03.03 next_if transmis au démarrage](03-vue-graphe/03-evenement-demarrage/README.md) · 1 tests
-- [ ] [03.04 Chemin parcouru enregistré dans l'historique](03-vue-graphe/04-chemin-parcouru/README.md) · 1 tests
-- [ ] [03.05 Onglet Graphe dans ui/portal.html](03-vue-graphe/05-rendu-ui/README.md) · 2 tests + manuel
+- [x] [03.01 Portal.graph(nom) : nœuds et arêtes](03-vue-graphe/01-api-graphe/README.md) · 5 tests
+- [x] [03.02 Cycles et limites](03-vue-graphe/02-cycles/README.md) · 3 tests
+- [x] [03.03 next_if transmis au démarrage](03-vue-graphe/03-evenement-demarrage/README.md) · 1 tests
+- [x] [03.04 Chemin parcouru enregistré dans l'historique](03-vue-graphe/04-chemin-parcouru/README.md) · 1 tests
+- [x] [03.05 Onglet Graphe dans ui/portal.html](03-vue-graphe/05-rendu-ui/README.md) · 2 tests + manuel
 
 ### 04 · Étape workflow : un workflow comme sous-graphe (P3)
 
@@ -202,7 +202,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | D2 | Étape agent dans un cycle sans `max_visits` : avertissement ou erreur de `--check` ? | 01.05 | avertissement (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
 | D3 | Validation JSON maison ou dépendance `jsonschema` (compilation Nuitka) ? | 02.01 | validation maison (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
 | D4 | Nombre de relances d'une sortie structurée invalide (proposition : 1) | 02.05 | 1, constante `MAX_RELANCES` (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
-| D5 | Rendu de la vue graphe : SVG écrit à la main ou bibliothèque embarquée hors ligne ? | 03.05 | | |
+| D5 | Rendu de la vue graphe : SVG écrit à la main ou bibliothèque embarquée hors ligne ? | 03.05 | SVG écrit à la main, disposition isolée dans `ui/graph-layout.js` pour pouvoir passer à dagre (validé par Artydev) | 2026-12-22 |
 | D6 | Profondeur maximale des sous-workflows (proposition : 3) | 04.04 | | |
 | D7 | Types d'étapes non rejouables lors d'une reprise | 07.06 | | |
 | D8 | Nombre de sauvegardes gardées (proposition : 50) | 07.08 | | |
@@ -230,6 +230,12 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 02.05 | Une relance avec les erreurs (`MAX_RELANCES = 1` dans `nodes/agent_node.py`, D4), puis `status: error`. Une erreur de CSAgent ou un arrêt ne déclenche pas de relance. 5 tests ajoutés. | Claude |
 | 2026-12-22 | 02.06 | `sortie_structuree.verifier_schema()` appelé par `schema.check()`, message dans `friendly.py`, `csflow.schema.json` régénéré, README, REFERENCE et CSFLOW_LLM_GUIDE à jour. `workflows/demo_classement.yaml` ajouté. 6 tests ajoutés. | Claude |
 | 2026-12-22 | 02 | Étape terminée : 22/22 dans `lancer_tests.py 02-sortie-structuree`, 451/451 dans la suite existante, `engine.py --check` sans erreur sur les 36 workflows. Démo réussie avec le vrai CSAgent (`deepseek-v4-flash`). Rapport : [02-sortie-structuree/RAPPORT.md](02-sortie-structuree/RAPPORT.md). | Claude |
+| 2026-12-22 | 03.01 | `Portal.graph(nom)` renvoie les nœuds et les arêtes d'un workflow ; `schema.aretes()` porte maintenant un libellé, écrit par `jsonlogic.resume()` pour les règles. 9 tests ajoutés (460 verts). | Claude |
+| 2026-12-22 | 03.02 | `Portal.graph()` liste les boucles (`cycles`) et porte `max_visits` sur chaque nœud. 2 tests ajoutés (462 verts). | Claude |
+| 2026-12-22 | 03.03 | `workflow_start` transmet `next_if`. L'interface classique, qui lit ses étapes par `load_workflow`, le reçoit aussi et dessine les branches. 2 tests ajoutés (464 verts). | Claude |
+| 2026-12-22 | 03.04 | Chaque lancement enregistré porte `path`, les ids des étapes dans l'ordre de démarrage, limité à 500. 2 tests ajoutés (466 verts). | Claude |
+| 2026-12-22 | 03.05 | Onglet **Graphe** dans le panneau (suivi en direct) et dans le résultat d'un lancement (chemin parcouru), en SVG écrit à la main (D5). Disposition isolée dans `ui/graph-layout.js`. 3 tests Python (469 verts) et 11 tests JavaScript ajoutés (35 verts). | Claude |
+| 2026-12-22 | 03 | Étape terminée : 12/12 dans `lancer_tests.py 03-vue-graphe`, 469/469 dans la suite existante, 35/35 en JavaScript, `engine.py --check` sans erreur. Rendu vérifié dans Chromium. Rapport : [03-vue-graphe/RAPPORT.md](03-vue-graphe/RAPPORT.md). | Claude |
 
 ## Contenu du dossier
 

@@ -12,6 +12,7 @@
 | `portal.py` : cartes, prérequis, lecture et écriture validée du YAML, historique des lancements | **fait**, testé (`tests/test_portal.py`) |
 | Exécutable compilé : `FlowPortal.exe` (Windows) / `FlowPortal` (Linux), à la place de `CSFlow.exe` | **fait** (scripts de build et de démarrage, exemples `mcp.*.example`) |
 | Page du portail (`ui/portal.html`), ouverte par défaut (`--classic` pour l'ancienne interface) : cartes, lancement avec paramètres, validations et saisies, YAML (lecture, édition, plein écran), résultat de chaque lancement | **fait** |
+| Onglet **Graphe** du portail : étapes, branches et boucles d'un workflow, suivi en direct, chemin d'un lancement passé (`Portal.graph`, `ui/graph-layout.js`, `ui/graph-view.js`) | **fait**, testé (`tests/test_portal.py`, `node --test tests/js/*.test.js`, étape 03 de `evolution-graphe/`) |
 | `engine.py` : `WorkflowEngine(..., inputs={...})` remplace les valeurs du bloc `inputs:` | **fait**, testé |
 | `engine.py` : `WorkflowEngine.run()` renvoie `{status, message, step_id, ctx}` (`status` : `done`, `error` ou `cancelled`) ; gabarits `{{…}}` sur des chemins imbriqués | **fait**, testé (`tests/test_engine.py`, étape 00 de `evolution-graphe/`) |
 | Création d'un workflow depuis le portail (à la main, ou décrite à CSAgent par la voix ou au clavier) et modification assistée d'un workflow existant (`assist.py`) | **fait**, testé (`tests/test_assist.py`) |

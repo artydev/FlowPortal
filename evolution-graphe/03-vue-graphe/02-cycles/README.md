@@ -1,6 +1,6 @@
 # 03.02 · Cycles et limites
 
-Étape : [03 · Vue graphe dans le portail](../README.md) · statut : à faire
+Étape : [03 · Vue graphe dans le portail](../README.md) · statut : fait
 
 ## Objectif
 
@@ -30,4 +30,11 @@ python evolution-graphe/lancer_tests.py 03-vue-graphe/02-cycles
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-22)
+
+- `cycles` vient de `schema.cycles()`, écrit en 01.05 : aucun second calcul.
+- Une étape qui boucle sur elle-même est aussi un cycle ; deux boucles séparées donnent deux listes.
+- `max_visits` vaut `None` quand l'étape n'a pas de limite.
+- 2 tests ajoutés à `tests/test_portal.py` (classe `GraphTests`).

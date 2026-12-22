@@ -33,6 +33,15 @@ def _schema_reponse(choix: list) -> dict:
                            "raison": {"description": "la raison de ce choix, en une phrase"}}}
 
 
+def _avertir(params: dict, message: str) -> None:
+    """Avertissement du workflow (historique et interface), ou ligne dans la console sans interface."""
+    if params.get("_callback"):
+        etape = str(params["_step_id"]).rsplit("/", 1)[-1]      # le sous-workflow est ajouté par WorkflowEngine._relais
+        params["_callback"]({"type": "workflow_warning", "message": f"étape « {etape} » : {message}"})
+    else:
+        print(f"  ⚠  {message}")
+
+
 @register("route", summary="Demande à CSAgent de choisir l'étape suivante parmi des branches déclarées ; sortie : le choix.", params={
     "question":     ("question posée à CSAgent (accepte les {{variables}})", True),
     "choices":      ("branches possibles : {id d'étape: description}, la description aide CSAgent à choisir", True),
@@ -46,6 +55,9 @@ def route(params: dict) -> dict:
     """
     Fait choisir l'étape suivante par CSAgent.
 
+    Une réponse qui n'est aucun des choix, même après une relance, mène à la branche par défaut avec un
+    avertissement : l'étape n'est pas en erreur.
+
     Champs produits :
         output, choix : l'id choisi
         raison        : la raison donnée par CSAgent (texte, éventuellement vide)
@@ -54,10 +66,13 @@ def route(params: dict) -> dict:
     choix = list(params["choices"])
     result, erreurs = demander_json(params, str(params["question"]).strip(), _schema_reponse(choix),
                                     attendu="aux choix proposés")
-    if erreurs:
-        return {"output": "Réponse hors liste : " + " ; ".join(erreurs), "status": "error"}
-    if result["status"] != "ok":
+    if result["status"] != "ok":                     # CSAgent injoignable, arrêt demandé… : ce n'est pas une réponse
         return result
+    if erreurs:
+        defaut = branche_par_defaut(params)
+        _avertir(params, f"route : réponse hors liste, branche par défaut « {defaut} » ({' ; '.join(erreurs)})")
+        return {"output": defaut, "choix": defaut, "raison": "réponse hors liste, branche par défaut",
+                "thoughts": result["thoughts"], "status": "ok"}
     data = result["data"]
     return {"output": data["choix"], "choix": data["choix"], "raison": str(data.get("raison") or "").strip(),
             "thoughts": result["thoughts"], "status": "ok"}

@@ -133,5 +133,56 @@ class ChoixTests(AvecFauxCSAgent):
         self.assertEqual((r["message"], r["ctx"]["r"]["visits"]), ("code", 2))
 
 
+class HorsListeTests(AvecFauxCSAgent):
+    """06.02 : une réponse qui n'est aucun des choix mène à la branche par défaut."""
+
+    def test_choix_inconnu(self):
+        r = self.lancer(reponse("autre"), reponse("ailleurs"))
+        self.assertEqual((r["status"], r["message"]), ("done", "humain : réponse hors liste, branche par défaut"))
+        self.assertEqual((r["ctx"]["r"]["choix"], r["ctx"]["r"]["status"], len(self.prompts)), ("humain", "ok", 2))
+        self.assertEqual(len(self.alertes()), 1)
+        for attendu in ("« r »", "branche par défaut « humain »", '"ailleurs"'):
+            self.assertIn(attendu, self.alertes()[0])
+
+    def test_reponse_sans_json(self):
+        r = self.lancer("je ne sais pas", "vraiment pas")
+        self.assertEqual(r["step_id"], "humain")
+        self.assertIn("aucun objet JSON lisible", self.alertes()[0])
+
+    def test_la_relance_peut_suffire(self):
+        r = self.lancer("plutôt la doc", reponse("doc"))
+        self.assertEqual((r["ctx"]["r"]["choix"], self.alertes()), ("doc", []))
+        self.assertIn("aux choix proposés", self.alertes("agent_warning")[0])
+        self.assertNotIn("output_schema", self.alertes("agent_warning")[0])
+
+    def test_sans_default_le_premier_choix(self):
+        r = self.lancer("non", "non", route=self.ROUTE.replace("    default: humain", ""))
+        self.assertEqual(r["step_id"], "doc")
+
+    def test_default_hors_des_choix(self):
+        route = self.ROUTE.replace('      humain: "demande ambiguë"\n', "")
+        r = self.lancer(reponse("humain"), reponse("humain"), route=route)      # jamais proposé à CSAgent
+        self.assertEqual((r["step_id"], len(self.alertes())), ("humain", 1))
+
+    def test_arret_demande_pendant_la_question(self):
+        cancel = threading.Event()
+        with mock.patch("nodes.agent_node._lire_reponse", lambda *a: (cancel.set(), (None, ["x"]))[1]):
+            r = self.lancer("non", cancel=cancel)
+        self.assertEqual((r["status"], self.alertes()), ("cancelled", []))
+
+    def test_dans_un_sous_workflow_l_avertissement_situe_l_etape(self):
+        self.reponses[:] = [("thought", "non"), ("thought", "non")]
+        with tempfile.TemporaryDirectory() as dossier, contextlib.redirect_stdout(io.StringIO()):
+            Path(dossier, "enfant.yaml").write_text(f"""
+steps:
+  - {{id: r, type: route, csagent_url: "{self.url}", question: q, choices: {{fin: x}}, default: fin}}
+  - {{id: fin, type: end, message: ok}}
+""", encoding="utf-8")
+            parent = Path(dossier, "parent.yaml")
+            parent.write_text("steps:\n  - {id: appel, type: workflow, path: enfant.yaml}\n", encoding="utf-8")
+            engine.WorkflowEngine(str(parent), event_callback=self.evenements.append).run()
+        self.assertTrue(self.alertes()[0].startswith("étape « appel » (enfant.yaml) : étape « r » : route"), self.alertes())
+
+
 if __name__ == "__main__":
     unittest.main()

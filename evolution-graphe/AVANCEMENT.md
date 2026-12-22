@@ -58,7 +58,7 @@ flowchart LR
 | 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 5/5 | 12 | fait |
 | 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 6/6 | 13 | fait |
 | 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 6/6 | 15 | fait |
-| 06 | [Étape route : le LLM choisit parmi des branches déclarées](06-etape-route/README.md) | P8 | Phase 2 | 02, 03 | 1/5 | 10 | en cours |
+| 06 | [Étape route : le LLM choisit parmi des branches déclarées](06-etape-route/README.md) | P8 | Phase 2 | 02, 03 | 2/5 | 10 | en cours |
 | 07 | [Sauvegarde et reprise d'un lancement](07-reprise/README.md) | P4 | Phase 3 | 00, 01, 05 | 0/8 | 10 | à faire |
 | 08 | [Étape parallel](08-etape-parallele/README.md) | P5 | Phase 3 | 00 | 0/7 | 10 | à faire |
 
@@ -152,7 +152,7 @@ Donner au workflow un état déclaré qui survit aux passages d'une boucle : des
 Un routeur piloté par le LLM, sans texte libre : l'étape `route` pose une question à CSAgent, qui ne peut répondre que par l'un des `choices` déclarés. Toute réponse hors liste mène à `default`. C'est le motif « routeur » des graphes d'orchestration, en gardant la règle : le LLM ne crée jamais d'arête.
 
 - [x] [06.01 Le choix du LLM détermine l'étape suivante](06-etape-route/01-choix/README.md) · 2 tests
-- [ ] [06.02 Réponse hors liste : branche par défaut](06-etape-route/02-hors-liste/README.md) · 2 tests
+- [x] [06.02 Réponse hors liste : branche par défaut](06-etape-route/02-hors-liste/README.md) · 2 tests
 - [ ] [06.03 Question envoyée au LLM](06-etape-route/03-consigne/README.md) · 1 tests
 - [ ] [06.04 Validation par schema.py](06-etape-route/04-schema/README.md) · 4 tests
 - [ ] [06.05 Arêtes route dans la vue graphe](06-etape-route/05-graphe/README.md) · 1 tests
@@ -251,6 +251,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 05.06 | `schema.check()` contrôle le bloc `state:`, les `set:` (variable non déclarée, valeur fixe impossible à convertir) et la lecture de variables non déclarées. Messages dans `friendly.py`, `csflow.schema.json` régénéré, README, REFERENCE et CSFLOW_LLM_GUIDE à jour. 11 tests ajoutés. | Claude |
 | 2026-12-22 | 05 | Étape terminée : 15/15 dans `lancer_tests.py 05-variables-etat`, 544/544 dans la suite existante, 37/37 en JavaScript, `engine.py --check` sans erreur sur les 37 workflows. Rapport : [05-variables-etat/RAPPORT.md](05-variables-etat/RAPPORT.md). | Claude |
 | 2026-12-22 | 06.01 | Étape `route` (`nodes/route_node.py`) : le moteur suit `choix`, la raison est dans `{{id.raison}}` et dans l'événement `step_done`. L'échange JSON avec CSAgent (consigne, contrôle, relance) devient `agent_node.demander_json()`, partagé avec l'étape `agent`. 8 tests dans le nouveau fichier `tests/test_route.py`. | Claude |
+| 2026-12-22 | 06.02 | Réponse hors liste, même après la relance : branche par défaut, `status: ok` et un `workflow_warning` qui cite l'étape, la branche suivie et la réponse reçue. 7 tests ajoutés. | Claude |
 
 ## Contenu du dossier
 

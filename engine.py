@@ -148,7 +148,7 @@ def eval_expr(expr: str, ctx: dict) -> bool:
 # Keys stripped from step dict before passing params to a node handler.
 _RESERVED = {
     "id", "type", "skip_if", "skip_if_logic", "next_if", "continue_on_error", "description",
-    "next", "on_approve", "on_reject",
+    "next", "on_approve", "on_reject", "max_visits", "on_max_visits",
 }
 
 
@@ -187,6 +187,7 @@ class WorkflowEngine:
         self.wf = yaml.safe_load(self._text)
 
         self.ctx: dict = {}
+        self.visits: dict = {}          # {id d'étape: nombre de passages}, lisible par {{id.visits}}
         self._cb            = event_callback
         self._approval_wait = approval_wait
         self._input_wait    = input_wait
@@ -208,6 +209,11 @@ class WorkflowEngine:
     def _emit(self, event: dict):
         if self._cb:
             self._cb(event)
+
+    def _store(self, sid: str, result: dict):
+        """Range le résultat d'une étape dans ctx, avec son nombre de passages (`visits`)."""
+        result["visits"] = self.visits[sid]
+        self.ctx[sid] = result
 
     # ── graph helpers ─────────────────────────────────────────────────────────
     def _build_index(self, steps: list) -> dict:
@@ -345,13 +351,31 @@ class WorkflowEngine:
             rule()
             print(c(BOLD, f"  [{step_num}/{total}] {sid}") + c(DIM, f"  ({stype})"))
 
+            # ── max_visits : le passage de trop n'exécute pas l'étape ───────
+            limit = step.get("max_visits")
+            if limit is not None and self.visits.get(sid, 0) >= limit:
+                target = step.get("on_max_visits")
+                if target:                       # sortie de secours : on saute l'étape et on va à la cible
+                    print(c(YLW, f"  ⏭  max_visits ({limit}) atteint → {target}"))
+                    self._emit({"type": "step_skip", "step_id": sid, "index": step_num, "total": total,
+                                "cause": "max_visits", "reason": f"max_visits ({limit}) atteint"})
+                    current_id = target
+                    continue
+                msg = f"étape « {sid} » : max_visits ({limit}) atteint"
+                print(c(RED, f"  ✗  {msg}"))
+                self._emit({"type": "workflow_error", "message": msg})
+                return self._result("error", msg, sid)
+
+            # Un passage compte même si l'étape est ensuite sautée par skip_if
+            self.visits[sid] = self.visits.get(sid, 0) + 1
+
             # ── skip_if ────────────────────────────────────────────────────
             skip_expr = step.get("skip_if")
             skip_rule = step.get("skip_if_logic")
             if (skip_expr and eval_expr(str(skip_expr), self.ctx)) or \
                (skip_rule is not None and eval_logic(skip_rule, self.ctx)):
                 print(c(YLW, "  ⏭  skipped"))
-                self.ctx[sid] = {"output": "", "status": "skipped"}
+                self._store(sid, {"output": "", "status": "skipped"})
                 self._emit({"type": "step_skip", "step_id": sid, "index": step_num,
                             "total": total, "reason": str(skip_expr if skip_expr else skip_rule)})
                 # Une étape sautée poursuit le flux normal, comme si elle avait réussi : pour une porte
@@ -367,7 +391,7 @@ class WorkflowEngine:
                 msg = resolve(step.get("message", ""), self.ctx)
                 if msg:
                     print(c(GRN, f"  {msg}"))
-                self.ctx[sid] = {"output": msg, "status": "ok"}
+                self._store(sid, {"output": msg, "status": "ok"})
                 self._emit({"type": "step_done", "step_id": sid, "output": msg})
                 rule()
                 print(c(BOLD, c(GRN, "\n  ✅  Workflow complete.\n")))
@@ -398,7 +422,7 @@ class WorkflowEngine:
             if handler is None:
                 msg = f"Unknown node type: '{stype}'"
                 print(c(RED, f"  ✗  {msg}"))
-                self.ctx[sid] = {"output": "", "status": "error"}
+                self._store(sid, {"output": "", "status": "error"})
                 self._emit({"type": "step_error", "step_id": sid, "output": msg})
                 if not step.get("continue_on_error"):
                     self._abort()
@@ -411,7 +435,7 @@ class WorkflowEngine:
                        if self._sandbox_roots and stype in sandbox.FILE_STEP_TYPES else None)
             result = {"output": blocked, "status": "error"} if blocked else handler(params)
             dur    = round(time.time() - t0, 1)
-            self.ctx[sid] = result
+            self._store(sid, result)
 
             if self._stopped():                  # arrêt demandé pendant l'étape
                 return self._cancelled(sid)

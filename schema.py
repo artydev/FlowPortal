@@ -46,6 +46,11 @@ COMMON_KEYS = {
                           "aucune ne convient -> « next » ou l'étape suivante de la liste", False),
     "continue_on_error": ("true = le workflow continue même si l'étape échoue", False),
     "next":              ("id de l'étape suivante (défaut : l'étape suivante dans la liste)", False),
+    "max_visits":        ("nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage "
+                          "de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il "
+                          "s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}", False),
+    "on_max_visits":     ("id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter "
+                          "le workflow en erreur)", False),
     "on_approve":        ("human_approval : id de l'étape suivante si approuvé", False),
     "on_reject":         ("human_approval : id de l'étape suivante si rejeté", False),
 }
@@ -72,6 +77,7 @@ _JSON_TYPES = {
     "headers":           "object",
     "arguments":         ["object", "string"],
     "max_chars":         ["integer", "string"],
+    "max_visits":        "integer",
 }
 
 _VAR_RE = re.compile(r"\{\{(.+?)\}\}")      # même motif que le moteur
@@ -96,6 +102,79 @@ def allowed_keys(step_type: str) -> dict:
     keys = {k: d for k, (d, _) in COMMON_KEYS.items()}
     keys.update({k: d for k, (d, _) in node_types().get(step_type, ({}, ""))[0].items()})
     return keys
+
+
+# ── graphe des étapes ─────────────────────────────────────────────────────────
+def aretes(steps: list) -> list:
+    """Arêtes du graphe d'un workflow : [{"from", "to", "kind"}], dans l'ordre du YAML.
+
+    kind : next | sequence (étape suivante de la liste) | condition (branche de next_if) |
+    approve | reject | max_visits (sortie on_max_visits). Suit les règles de WorkflowEngine._next_id ;
+    une cible inexistante est ignorée (check() la signale)."""
+    steps = [s for s in steps if isinstance(s, dict)]
+    ids = [s.get("id") for s in steps]
+    out = []
+
+    def add(source, target, kind):
+        if source and target and target in ids:
+            out.append({"from": source, "to": target, "kind": kind})
+
+    for i, step in enumerate(steps):
+        sid, stype = step.get("id"), step.get("type")
+        if "max_visits" in step:
+            add(sid, step.get("on_max_visits"), "max_visits")
+        if stype == "end":
+            continue
+        if stype == "human_approval":
+            add(sid, step.get("on_approve"), "approve")
+            add(sid, step.get("on_reject"), "reject")
+            continue
+        branches = step.get("next_if")
+        branches = [b for b in branches if isinstance(b, dict)] if isinstance(branches, list) else []
+        for branch in branches:
+            add(sid, branch.get("goto"), "condition")
+            if "when" not in branch:             # branche par défaut : la suite n'est jamais atteinte
+                break
+        else:
+            if "next" in step:
+                add(sid, step["next"], "next")
+            elif i + 1 < len(steps):
+                add(sid, ids[i + 1], "sequence")
+    return out
+
+
+def cycles(steps: list, edges: list | None = None) -> list:
+    """Boucles du graphe : [[id, ...]], chaque boucle étant un groupe d'étapes qui peuvent toutes
+    revenir les unes aux autres (composante fortement connexe), dans l'ordre du YAML."""
+    edges = aretes(steps) if edges is None else edges
+    suivants = {}
+    for e in edges:
+        suivants.setdefault(e["from"], set()).add(e["to"])
+    atteint = {}
+    for source in suivants:
+        vus, pile = set(), [source]
+        while pile:
+            for cible in suivants.get(pile.pop(), ()):
+                if cible not in vus:
+                    vus.add(cible)
+                    pile.append(cible)
+        atteint[source] = vus
+    ids = list(dict.fromkeys(s.get("id") for s in steps if isinstance(s, dict)))
+    out, classes = [], set()
+    for sid in ids:
+        if sid in classes or sid not in atteint.get(sid, ()):
+            continue
+        groupe = [t for t in ids if t in atteint[sid] and sid in atteint.get(t, ())]
+        classes.update(groupe)
+        out.append(groupe)
+    return out
+
+
+def cycles_sans_limite(steps: list) -> list:
+    """Boucles qu'aucun max_visits n'arrête. Une étape bornée finit par ne plus laisser passer que vers
+    on_max_visits : on ne garde d'elle que cette arête, et les boucles qui restent sont sans limite."""
+    bornees = {s.get("id") for s in steps if isinstance(s, dict) and "max_visits" in s}
+    return cycles(steps, [e for e in aretes(steps) if e["from"] not in bornees or e["kind"] == "max_visits"])
 
 
 # ── validation ────────────────────────────────────────────────────────────────
@@ -205,10 +284,22 @@ def check(text: str) -> list:
             if required and key not in step:
                 add("error", start, f"{label} ({stype}) : paramètre obligatoire « {key} » manquant")
 
-        for key in ("next", "on_approve", "on_reject"):
+        for key in ("next", "on_approve", "on_reject", "on_max_visits"):
             if key in step and step[key] not in ids:
                 add("error", sp.get(key, start),
                     f"{label} : « {key}: {step[key]} » ne désigne aucune étape{_suggest(step[key], ids)}")
+        if "max_visits" in step:
+            limit = step["max_visits"]
+            if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+                add("error", sp.get("max_visits", start),
+                    f"{label} : « max_visits: {limit} » doit être un entier supérieur ou égal à 1")
+        if "on_max_visits" in step:
+            if "max_visits" not in step:
+                add("warn", sp.get("on_max_visits", start),
+                    f"{label} : « on_max_visits » sans « max_visits » : cette sortie ne sera jamais utilisée")
+            if sid and step["on_max_visits"] == sid:
+                add("error", sp.get("on_max_visits", start),
+                    f"{label} : « on_max_visits » ne peut pas désigner l'étape elle-même")
         nif = step.get("next_if")
         if nif is not None:
             if not isinstance(nif, list):
@@ -239,6 +330,14 @@ def check(text: str) -> list:
                 add("warn", start,
                     f"{label} : « {{{{{ref.strip()}}}}} » ne correspond à aucune étape ni entrée "
                     f"(sera remplacé par du vide){_suggest(head, known_refs)}")
+
+    if not any(level == "error" for level, _, _ in issues):      # graphe fiable seulement sans erreur
+        for boucle in cycles_sans_limite(steps):
+            for i, step in enumerate(steps):
+                if step.get("type") == "agent" and step.get("id") in boucle and "max_visits" not in step:
+                    add("warn", pos["steps"][i].get("_start"),
+                        f"étape « {step['id']} » (agent) : dans un cycle sans limite ({', '.join(boucle)}), "
+                        f"CSAgent peut être appelé des centaines de fois ; ajoutez « max_visits »")
 
     issues.sort(key=lambda x: (x[1] is None, x[1] or 0))
     return issues

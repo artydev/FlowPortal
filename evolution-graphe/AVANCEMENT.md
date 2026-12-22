@@ -53,7 +53,7 @@ flowchart LR
 | # | Étape | Réf. | Phase | Dépend de | Sous-étapes | Tests | Statut |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 00 | [Socle commun](00-socle/README.md) | prérequis | Phase 0 | — | 3/3 | 12 | fait |
-| 01 | [Limite de passages par étape (max_visits)](01-max-visits/README.md) | P1 | Phase 1 | 00 | 0/5 | 15 | à faire |
+| 01 | [Limite de passages par étape (max_visits)](01-max-visits/README.md) | P1 | Phase 1 | 00 | 5/5 | 15 | fait |
 | 02 | [Sortie structurée de l'étape agent (output_schema)](02-sortie-structuree/README.md) | P2 | Phase 1 | 00 | 0/6 | 22 | à faire |
 | 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 0/5 | 12 | à faire |
 | 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 0/6 | 13 | à faire |
@@ -98,11 +98,11 @@ Préparer le moteur aux évolutions suivantes sans rien changer pour les workflo
 
 Borner chaque boucle étape par étape. Aujourd'hui seul `MAX_STEP_RUNS = 500` limite tout le lancement : une boucle « corriger puis tester » avec CSAgent pourrait l'appeler environ 250 fois. On ajoute un compteur de passages exposé dans `ctx`, `max_visits` et une sortie `on_max_visits`.
 
-- [ ] [01.01 Compteur de passages dans ctx](01-max-visits/01-compteur/README.md) · 3 tests
-- [ ] [01.02 Arrêt au-delà de max_visits](01-max-visits/02-limite/README.md) · 2 tests
-- [ ] [01.03 Sortie de secours on_max_visits](01-max-visits/03-redirection/README.md) · 2 tests
-- [ ] [01.04 Validation par schema.py](01-max-visits/04-schema/README.md) · 5 tests
-- [ ] [01.05 Alerte : étape agent dans un cycle sans limite](01-max-visits/05-alerte-cycle-agent/README.md) · 3 tests
+- [x] [01.01 Compteur de passages dans ctx](01-max-visits/01-compteur/README.md) · 3 tests
+- [x] [01.02 Arrêt au-delà de max_visits](01-max-visits/02-limite/README.md) · 2 tests
+- [x] [01.03 Sortie de secours on_max_visits](01-max-visits/03-redirection/README.md) · 2 tests
+- [x] [01.04 Validation par schema.py](01-max-visits/04-schema/README.md) · 5 tests
+- [x] [01.05 Alerte : étape agent dans un cycle sans limite](01-max-visits/05-alerte-cycle-agent/README.md) · 3 tests
 
 ### 02 · Sortie structurée de l'étape agent (output_schema) (P2)
 
@@ -199,7 +199,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | # | Question | Étape | Décision | Date |
 | --- | --- | --- | --- | --- |
 | D1 | Principe « le LLM ne choisit que parmi des branches déclarées » adopté comme règle de conception ? | toutes | | |
-| D2 | Étape agent dans un cycle sans `max_visits` : avertissement ou erreur de `--check` ? | 01.05 | | |
+| D2 | Étape agent dans un cycle sans `max_visits` : avertissement ou erreur de `--check` ? | 01.05 | avertissement (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
 | D3 | Validation JSON maison ou dépendance `jsonschema` (compilation Nuitka) ? | 02.01 | | |
 | D4 | Nombre de relances d'une sortie structurée invalide (proposition : 1) | 02.05 | | |
 | D5 | Rendu de la vue graphe : SVG écrit à la main ou bibliothèque embarquée hors ligne ? | 03.05 | | |
@@ -217,6 +217,12 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-21 | 00.02 | `engine._raw_value()` parcourt le chemin après l'id d'étape (dictionnaires puis index de listes, via `jsonlogic._var()`) ; `resolve()` rend un dict ou une liste en JSON compact. Un champ direct dont le nom contient un point reste prioritaire. 6 tests ajoutés à `tests/test_engine.py` (396 verts), doc mise à jour (README, REFERENCE, CSFLOW_LLM_GUIDE). | Claude |
 | 2026-12-21 | 00.03 | `WorkflowEngine.run()` renvoie `{status, message, step_id, ctx}` à chaque sortie de `_run()` (fin, `end`, erreur d'étape, contrôle du fichier, `MAX_STEP_RUNS`, étape inconnue, arrêt). Événements inchangés ; `app.py`, `portal.py`, `mcp_server.py` et la ligne de commande ignorent la valeur. 7 tests ajoutés à `tests/test_engine.py` (403 verts). | Claude |
 | 2026-12-21 | 00 | Étape terminée : 12/12 dans `lancer_tests.py 00-socle`, 403/403 dans la suite existante, `engine.py --check` sans erreur sur les 35 workflows, aucune régression dans les étapes 01 à 08. Rapport : [00-socle/RAPPORT.md](00-socle/RAPPORT.md). | Claude |
+| 2026-12-22 | 01.01 | Compteur `WorkflowEngine.visits`, rangé dans `ctx[id]['visits']` (étape sautée comprise). 2 tests ajoutés à `tests/test_engine.py`. | Claude |
+| 2026-12-22 | 01.02 | Contrôle de `max_visits` avant l'exécution : `workflow_error` et `status: error`, sans exécuter l'étape. 2 tests ajoutés. | Claude |
+| 2026-12-22 | 01.03 | `on_max_visits` : événement `step_skip` (`cause: max_visits`) puis saut vers la cible ; libellé adapté dans `ui/index.html`. 2 tests ajoutés. | Claude |
+| 2026-12-22 | 01.04 | `COMMON_KEYS` et contrôles de `schema.check()`, messages dans `friendly.py`, `csflow.schema.json` régénéré, README, REFERENCE et CSFLOW_LLM_GUIDE à jour. 5 tests ajoutés à `tests/test_schema.py`. | Claude |
+| 2026-12-22 | 01.05 | `schema.aretes()`, `cycles()` et `cycles_sans_limite()` ; avertissement pour une étape `agent` dans une boucle que rien ne limite (D2 : avertissement par défaut). 5 tests ajoutés. | Claude |
+| 2026-12-22 | 01 | Étape terminée : 15/15 dans `lancer_tests.py 01-max-visits`, 421/421 dans la suite existante, `engine.py --check` sans erreur sur les 35 workflows. `demo_autofix.yaml` réécrit en boucle bornée (2 tests). Rapport : [01-max-visits/RAPPORT.md](01-max-visits/RAPPORT.md). | Claude |
 
 ## Contenu du dossier
 

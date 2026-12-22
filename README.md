@@ -263,7 +263,7 @@ Exemple de sortie en ligne de commande (`python engine.py workflows\demo_autofix
   ✓  Written 312 chars → tmp/broken.py
 
 ────────────────────────────────────────────────────────────────
-  [2/5] first_run  (shell)
+  [2/5] run_script  (python)
   ✗  ZeroDivisionError: division by zero ⏎ …
 
 ────────────────────────────────────────────────────────────────
@@ -275,14 +275,14 @@ Exemple de sortie en ligne de commande (`python engine.py workflows\demo_autofix
   ✓  written
 
 ────────────────────────────────────────────────────────────────
-  [4/5] verify_run  (shell)
+  [4/5] run_script  (python)
   ✓  Average revenue :  11,175.00 ⏎ Total revenue   :  44,700.00
 
 ────────────────────────────────────────────────────────────────
-  [5/5] done  (log)
+  [5/5] done  (end)
+  Script corrigé et vérifié ✓ (exécuté 2 fois)
 
-  Script fixed and verified ✓
-  Output:
+  Sortie :
   Average revenue :  11,175.00
   Total revenue   :  44,700.00
 
@@ -422,6 +422,23 @@ Mettez `true` pour que le workflow continue même si l'étape échoue :
   cmd: "python script.py"
   continue_on_error: true
 ```
+
+### `max_visits` et `on_max_visits`
+
+Une boucle (un `next` ou un `next_if` qui revient en arrière) se borne étape par étape :
+```yaml
+- id: corriger
+  type: agent
+  max_visits: 3            # 3 passages au plus
+  on_max_visits: abandon   # au passage de trop, aller ici (sinon le workflow s'arrête en erreur)
+  prompt: "Corrige : {{tester.output}}"
+  next: tester
+```
+
+- `{{corriger.visits}}` (ou `{"var": "corriger.visits"}` dans `next_if`) donne le nombre de passages, une étape
+  ignorée par `skip_if` comprise. Le passage de trop n'exécute pas l'étape et n'est pas compté.
+- `--check` avertit quand une étape `agent` est dans une boucle que rien ne limite.
+- Sans `max_visits`, le seul garde-fou reste la limite globale de 500 étapes par lancement.
 
 ---
 

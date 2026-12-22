@@ -1,6 +1,6 @@
 # 01.04 · Validation par schema.py
 
-Étape : [01 · Limite de passages par étape (max_visits)](../README.md) · statut : à faire
+Étape : [01 · Limite de passages par étape (max_visits)](../README.md) · statut : fait
 
 ## Objectif
 
@@ -34,5 +34,21 @@ python evolution-graphe/lancer_tests.py 01-max-visits/04-schema
 
 ## Fini quand
 
-- [ ] tests verts
-- [ ] documentation régénérée
+- [x] tests verts
+- [x] documentation régénérée
+
+## Réalisation (2026-12-22)
+
+- `max_visits` et `on_max_visits` sont dans `COMMON_KEYS`, donc connus de toute étape, de l'aide
+  (`--nodes`) et de l'autocomplétion VS Code.
+- Erreurs : `max_visits` qui n'est pas un entier ≥ 1 (`true`, `2.5` et une valeur vide sont refusés),
+  `on_max_visits` vers une étape inexistante ou vers l'étape elle-même (ajout par rapport à la
+  feuille de route : ce réglage ne peut que tourner en rond).
+- Avertissement : `on_max_visits` sans `max_visits`.
+- `friendly.py` traduit ces messages en langage courant pour le portail.
+- `csflow.schema.json` est régénéré ; trois descriptions déjà périmées (`csagent_url` deux fois,
+  `expression`) sont mises à jour au passage.
+- `REFERENCE.md` est complété à la main, **pas** régénéré : il contient des sections écrites à la
+  main (client MCP, mode MCP, chemins imbriqués) que `--nodes --md` effacerait.
+- `README.md` et `CSFLOW_LLM_GUIDE.md` décrivent les deux mots-clés.
+- 5 tests ajoutés à `tests/test_schema.py` (classe `MaxVisitsTests`).

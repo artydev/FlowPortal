@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../csflow.schema.json
 name: auto-fix-demo
 category: Démo
-description: Crée un script Python cassé, l'exécute, demande à CSAgent de corriger les bugs, puis vérifie.
+description: Crée un script Python cassé, l'exécute, et demande à CSAgent de corriger les bugs jusqu'à ce qu'il passe (3 tentatives au plus).
 
 # Les chemins sont RELATIFS au dossier CSFlow/ (CSAgent n'écrit que dans son dossier
 # courant — lancez-le depuis ce dossier avec start_agent.sh / start_agent.bat).
@@ -27,42 +27,52 @@ steps:
       print(f"Average revenue : {avg:>10,.2f}")
       print(f"Total revenue   : {totla:>10,.2f}")   # BUG 2: typo  totla -> total
 
-  # ── 2. l'exécuter (échec attendu) ───────────────────────────────────────────
-  - id: first_run
+  # ── 2. l'exécuter (échec attendu au premier passage) ────────────────────────
+  # Code retour 0 → terminé ; sinon → correction, puis retour ici.
+  - id: run_script
     type: python
-    description: Première exécution (doit échouer)
+    description: Exécution du script
     script: 'tmp/broken.py'
     continue_on_error: true
+    next_if:
+      - when: {"==": [{"var": "run_script.returncode"}, 0]}
+        goto: done
+      - goto: fix_with_agent
 
-  # ── 3. CSAgent corrige (ignoré si le script passait déjà) ───────────────────
+  # ── 3. CSAgent corrige, puis on relance : 3 passages au plus ────────────────
   - id: fix_with_agent
     type: agent
     description: Correction par CSAgent
-    skip_if: "{{first_run.returncode}} == 0"
+    max_visits: 3
+    on_max_visits: give_up
     prompt: |
       The Python script "tmp/broken.py" (relative path) failed with this error:
 
-      {{first_run.output}}
+      {{run_script.output}}
 
       Read the file, identify every bug, fix them all, and overwrite the same file.
       Use only relative paths (you can only write inside the current directory).
       Do not add extra comments or explanations — just correct the code.
       Do NOT run, test or execute anything — only use read_file / edit_file / write_file;
       the workflow re-runs the script itself afterwards.
+    next: run_script
 
-  # ── 4. vérifier la correction ───────────────────────────────────────────────
-  - id: verify_run
-    type: python
-    description: Vérification
-    script: 'tmp/broken.py'
-
-  # ── 5. terminé ──────────────────────────────────────────────────────────────
-  - id: done
-    type: log
-    description: Terminé
-    level: success
+  # ── 4a. toujours en échec après 3 corrections ───────────────────────────────
+  - id: give_up
+    type: end
+    description: Abandon
     message: |
-      Script corrigé et vérifié ✓
+      Le script échoue toujours après {{fix_with_agent.visits}} corrections.
+
+      Dernière erreur :
+      {{run_script.output}}
+
+  # ── 4b. terminé ─────────────────────────────────────────────────────────────
+  - id: done
+    type: end
+    description: Terminé
+    message: |
+      Script corrigé et vérifié ✓ (exécuté {{run_script.visits}} fois)
 
       Sortie :
-      {{verify_run.output}}
+      {{run_script.output}}

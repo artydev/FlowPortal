@@ -58,6 +58,13 @@
               "next": {
                 "description": "id de l'étape suivante (défaut : l'étape suivante dans la liste)"
               },
+              "max_visits": {
+                "description": "nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}",
+                "type": "integer"
+              },
+              "on_max_visits": {
+                "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
               },
@@ -68,7 +75,7 @@
                 "description": "instruction en langage naturel envoyée à CSAgent"
               },
               "csagent_url": {
-                "description": "URL de CSAgent (défaut http://localhost:8080)"
+                "description": "URL de CSAgent (défaut : le moteur lancé par FlowPortal, sinon CSAGENT_URL, sinon http://localhost:8080)"
               },
               "csagent_key": {
                 "description": "clé d'API (défaut demo-secret)"
@@ -128,6 +135,13 @@
               "next": {
                 "description": "id de l'étape suivante (défaut : l'étape suivante dans la liste)"
               },
+              "max_visits": {
+                "description": "nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}",
+                "type": "integer"
+              },
+              "on_max_visits": {
+                "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
               },
@@ -176,6 +190,13 @@
               },
               "next": {
                 "description": "id de l'étape suivante (défaut : l'étape suivante dans la liste)"
+              },
+              "max_visits": {
+                "description": "nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}",
+                "type": "integer"
+              },
+              "on_max_visits": {
+                "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
               },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
@@ -226,6 +247,13 @@
               },
               "next": {
                 "description": "id de l'étape suivante (défaut : l'étape suivante dans la liste)"
+              },
+              "max_visits": {
+                "description": "nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}",
+                "type": "integer"
+              },
+              "on_max_visits": {
+                "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
               },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
@@ -280,6 +308,13 @@
               },
               "next": {
                 "description": "id de l'étape suivante (défaut : l'étape suivante dans la liste)"
+              },
+              "max_visits": {
+                "description": "nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}",
+                "type": "integer"
+              },
+              "on_max_visits": {
+                "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
               },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
@@ -341,6 +376,13 @@
               },
               "next": {
                 "description": "id de l'étape suivante (défaut : l'étape suivante dans la liste)"
+              },
+              "max_visits": {
+                "description": "nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}",
+                "type": "integer"
+              },
+              "on_max_visits": {
+                "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
               },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
@@ -406,6 +448,13 @@
               "next": {
                 "description": "id de l'étape suivante (défaut : l'étape suivante dans la liste)"
               },
+              "max_visits": {
+                "description": "nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}",
+                "type": "integer"
+              },
+              "on_max_visits": {
+                "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
               },
@@ -454,6 +503,13 @@
               },
               "next": {
                 "description": "id de l'étape suivante (défaut : l'étape suivante dans la liste)"
+              },
+              "max_visits": {
+                "description": "nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}",
+                "type": "integer"
+              },
+              "on_max_visits": {
+                "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
               },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
@@ -507,6 +563,13 @@
               },
               "next": {
                 "description": "id de l'étape suivante (défaut : l'étape suivante dans la liste)"
+              },
+              "max_visits": {
+                "description": "nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}",
+                "type": "integer"
+              },
+              "on_max_visits": {
+                "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
               },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
@@ -589,6 +652,13 @@
               "next": {
                 "description": "id de l'étape suivante (défaut : l'étape suivante dans la liste)"
               },
+              "max_visits": {
+                "description": "nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}",
+                "type": "integer"
+              },
+              "on_max_visits": {
+                "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
               },
@@ -648,6 +718,13 @@
               },
               "next": {
                 "description": "id de l'étape suivante (défaut : l'étape suivante dans la liste)"
+              },
+              "max_visits": {
+                "description": "nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}",
+                "type": "integer"
+              },
+              "on_max_visits": {
+                "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
               },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
@@ -714,6 +791,13 @@
               "next": {
                 "description": "id de l'étape suivante (défaut : l'étape suivante dans la liste)"
               },
+              "max_visits": {
+                "description": "nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}",
+                "type": "integer"
+              },
+              "on_max_visits": {
+                "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
               },
@@ -774,6 +858,13 @@
               "next": {
                 "description": "id de l'étape suivante (défaut : l'étape suivante dans la liste)"
               },
+              "max_visits": {
+                "description": "nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}",
+                "type": "integer"
+              },
+              "on_max_visits": {
+                "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
               },
@@ -781,7 +872,7 @@
                 "description": "human_approval : id de l'étape suivante si rejeté"
               },
               "expression": {
-                "description": "expression Python évaluée ; les {{variables}} sont substituées avant"
+                "description": "expression Python évaluée ; les {{variables}} y sont insérées comme des données (échappées), jamais comme du code"
               }
             },
             "required": [
@@ -824,6 +915,13 @@
               "next": {
                 "description": "id de l'étape suivante (défaut : l'étape suivante dans la liste)"
               },
+              "max_visits": {
+                "description": "nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}",
+                "type": "integer"
+              },
+              "on_max_visits": {
+                "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
               },
@@ -852,7 +950,7 @@
                 "description": "true = garde l'enregistrement et sa transcription dans recordings/ et transcripts/ (défaut false : supprimés)"
               },
               "csagent_url": {
-                "description": "URL de CSAgent pour la dictée (défaut http://localhost:8080)"
+                "description": "URL de CSAgent pour la dictée (défaut : variable CSAGENT_URL, sinon http://localhost:8080)"
               },
               "csagent_key": {
                 "description": "clé d'API de CSAgent (défaut demo-secret)"

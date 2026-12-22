@@ -393,5 +393,162 @@ steps:
         self.assertEqual(events[-1]["type"], "workflow_cancelled")
 
 
+class MaxVisitsTests(unittest.TestCase):
+    """Nombre de passages par étape : {{id.visits}} (evolution-graphe, étape 01)."""
+
+    _run = ResultatRunTests._run
+
+    def _demarrees(self, events):
+        return [e["step_id"] for e in events if e["type"] == "step_start"]
+
+    # ── 01.01 : compteur ──────────────────────────────────────────────────────
+    def test_visits_borne_une_boucle_et_se_lit_dans_un_gabarit(self):
+        engine, events, r = self._run("""
+name: visites
+steps:
+  - id: a
+    type: transform
+    expression: "'x'"
+    next_if:
+      - when: {">=": [{"var": "a.visits"}, 3]}
+        goto: fin
+      - goto: a
+  - id: fin
+    type: end
+    message: "{{a.visits}}"
+""")
+        self.assertEqual(self._demarrees(events), ["a", "a", "a", "fin"])
+        self.assertEqual((r["status"], r["message"]), ("done", "3"))
+        self.assertEqual(engine.ctx["fin"]["visits"], 1)
+
+    def test_visits_compte_une_etape_sautee_et_une_etape_en_erreur(self):
+        engine, _, _ = self._run("""
+name: visites
+steps:
+  - id: sautee
+    type: transform
+    expression: "'x'"
+    skip_if: "1 == 1"
+  - id: casse
+    type: python
+    code: "raise SystemExit(3)"
+    continue_on_error: true
+""")
+        self.assertEqual(engine.ctx["sautee"], {"output": "", "status": "skipped", "visits": 1})
+        self.assertEqual((engine.ctx["casse"]["status"], engine.ctx["casse"]["visits"]), ("error", 1))
+
+    # ── 01.02 : limite ────────────────────────────────────────────────────────
+    def test_le_passage_de_trop_arrete_en_erreur_sans_executer_l_etape(self):
+        engine, events, r = self._run("""
+name: limite
+steps:
+  - id: a
+    type: transform
+    expression: "'x'"
+    max_visits: 3
+    next: a
+""")
+        self.assertEqual(self._demarrees(events), ["a", "a", "a"])
+        self.assertEqual((r["status"], r["step_id"]), ("error", "a"))
+        self.assertEqual(r["message"], "étape « a » : max_visits (3) atteint")
+        self.assertEqual([e["message"] for e in events if e["type"] == "workflow_error"], [r["message"]])
+        self.assertEqual(engine.ctx["a"]["visits"], 3)          # le passage refusé n'est pas compté
+
+    def test_limite_jamais_atteinte_ne_change_rien(self):
+        _, events, r = self._run("""
+name: limite
+steps:
+  - id: a
+    type: transform
+    expression: "'x'"
+    max_visits: 1
+  - id: fin
+    type: end
+    message: "ok"
+""")
+        self.assertEqual((r["status"], r["message"]), ("done", "ok"))
+        self.assertNotIn("workflow_error", [e["type"] for e in events])
+
+    # ── 01.03 : sortie de secours ─────────────────────────────────────────────
+    def test_on_max_visits_saute_l_etape_et_va_a_la_cible(self):
+        _, events, r = self._run("""
+name: secours
+steps:
+  - id: a
+    type: transform
+    expression: "'x'"
+    max_visits: 2
+    on_max_visits: secours
+    next: a
+  - id: secours
+    type: log
+    message: "abandon"
+  - id: fin
+    type: end
+    message: "{{a.output}} après {{a.visits}} passages"
+""")
+        self.assertEqual(self._demarrees(events), ["a", "a", "secours", "fin"])
+        self.assertEqual((r["status"], r["message"]), ("done", "x après 2 passages"))
+        skip, = [e for e in events if e["type"] == "step_skip"]
+        self.assertEqual((skip["step_id"], skip["cause"], skip["reason"]), ("a", "max_visits", "max_visits (2) atteint"))
+
+    def test_sorties_de_secours_circulaires_arretees_par_max_step_runs(self):
+        _, _, r = self._run("""
+name: circulaire
+steps:
+  - id: a
+    type: transform
+    expression: "'x'"
+    max_visits: 1
+    on_max_visits: b
+    next: b
+  - id: b
+    type: transform
+    expression: "'x'"
+    max_visits: 1
+    on_max_visits: a
+    next: a
+""")
+        self.assertEqual(r["status"], "error")
+        self.assertIn("boucle probable", r["message"])
+
+
+class DemoAutofixTests(unittest.TestCase):
+    """workflows/demo_autofix.yaml : la boucle « corriger puis relancer » est bornée (faux agent)."""
+
+    def _run(self, repare_au_passage):
+        import tempfile
+        from unittest import mock
+        import engine
+        appels = []
+
+        def faux_agent(params):
+            appels.append(params["prompt"])
+            if len(appels) == repare_au_passage:
+                Path("tmp/broken.py").write_text("print('réparé')", encoding="utf-8")
+            return {"output": "fait", "status": "ok"}
+
+        avant = os.getcwd()
+        with tempfile.TemporaryDirectory() as folder:
+            os.chdir(folder)                     # le workflow écrit dans tmp/ (chemin relatif)
+            try:
+                with mock.patch.dict(engine.REGISTRY, {"agent": faux_agent}):
+                    r = engine.WorkflowEngine(str(ROOT / "workflows" / "demo_autofix.yaml")).run()
+            finally:
+                os.chdir(avant)
+        return appels, r
+
+    def test_repare_au_deuxieme_passage(self):
+        appels, r = self._run(repare_au_passage=2)
+        self.assertEqual((len(appels), r["status"], r["step_id"]), (2, "done", "done"))
+        self.assertIn("réparé", r["message"])
+        self.assertIn("ZeroDivisionError", appels[0])
+
+    def test_abandonne_apres_trois_corrections(self):
+        appels, r = self._run(repare_au_passage=None)
+        self.assertEqual((len(appels), r["step_id"]), (3, "give_up"))
+        self.assertIn("après 3 corrections", r["message"])
+
+
 if __name__ == "__main__":
     unittest.main()

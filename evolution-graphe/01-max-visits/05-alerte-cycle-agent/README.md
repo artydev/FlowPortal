@@ -1,6 +1,6 @@
 # 01.05 · Alerte : étape agent dans un cycle sans limite
 
-Étape : [01 · Limite de passages par étape (max_visits)](../README.md) · statut : à faire
+Étape : [01 · Limite de passages par étape (max_visits)](../README.md) · statut : fait
 
 ## Objectif
 
@@ -31,5 +31,20 @@ python evolution-graphe/lancer_tests.py 01-max-visits/05-alerte-cycle-agent
 
 ## Fini quand
 
-- [ ] tests verts
-- [ ] décision avertissement / erreur notée dans AVANCEMENT.md
+- [x] tests verts
+- [x] décision avertissement / erreur notée dans AVANCEMENT.md
+
+## Réalisation (2026-12-22)
+
+- `schema.aretes(steps)` construit les arêtes (`from`, `to`, `kind`) selon les mêmes règles que
+  `WorkflowEngine._next_id()` ; `schema.cycles(steps)` donne les boucles dans l'ordre du YAML.
+  La vue graphe (étape 03) les réutilisera.
+- `--check` avertit pour chaque étape `agent` d'une boucle **que rien ne limite**. Précision par
+  rapport à la feuille de route : si une autre étape de la boucle a `max_visits`, la boucle est déjà
+  bornée et il n'y a pas d'avertissement. Si la sortie `on_max_visits` de cette étape relance la
+  boucle, l'avertissement reste.
+- Une boucle qui passe par un refus humain (`on_reject`) déclenche aussi l'avertissement.
+- Le contrôle se fait seulement si le fichier n'a pas d'erreur. Aucun workflow du dépôt n'est concerné.
+- Avertissement ou erreur (D2) : **avertissement**, retenu par défaut. C'est ce que vérifient les tests
+  et les workflows déjà écrits par les équipes restent exécutables. À confirmer par l'équipe.
+- 5 tests ajoutés à `tests/test_schema.py` (classe `MaxVisitsTests`).

@@ -76,5 +76,101 @@ class JsonSchemaTests(unittest.TestCase):
         self.assertIn("category", props)
 
 
+def warnings(issues):
+    return [m for lvl, _, m in issues if lvl == "warn"]
+
+
+class MaxVisitsTests(unittest.TestCase):
+    """max_visits, on_max_visits et boucles sans limite (evolution-graphe, étape 01)."""
+
+    @staticmethod
+    def _check(extra):
+        return schema.check("name: t\nsteps:\n  - id: a\n    type: log\n    message: x\n" + extra
+                            + "  - id: fin\n    type: end\n")
+
+    def test_valide(self):
+        self.assertEqual(self._check("    max_visits: 3\n    on_max_visits: fin\n"), [])
+
+    def test_valeur_invalide_est_une_erreur_sur_sa_ligne(self):
+        for value in ("0", "-2", "trois", "2.5", "true", "null", "[3]"):
+            with self.subTest(value=value):
+                level, line, msg = self._check(f"    max_visits: {value}\n")[0]
+                self.assertEqual((level, line), ("error", 6))
+                self.assertIn("max_visits", msg)
+
+    def test_cible_inconnue_ou_soi_meme_est_une_erreur(self):
+        self.assertTrue(errors(self._check("    max_visits: 3\n    on_max_visits: fim\n")))
+        self.assertTrue(errors(self._check("    max_visits: 3\n    on_max_visits: a\n")))
+
+    def test_on_max_visits_seul_est_un_avertissement(self):
+        issues = self._check("    on_max_visits: fin\n")
+        self.assertEqual(errors(issues), [])
+        self.assertEqual(len(warnings(issues)), 1)
+
+    def test_schema_json(self):
+        for variant in schema.json_schema()["properties"]["steps"]["items"]["oneOf"]:
+            self.assertEqual(variant["properties"]["max_visits"]["type"], "integer")
+            self.assertIn("on_max_visits", variant["properties"])
+
+    # ── boucles ───────────────────────────────────────────────────────────────
+    BOUCLE = """name: t
+steps:
+  - id: tester
+    type: log
+    message: x
+{tester}
+    next_if:
+      - when: {{"==": [{{"var": "tester.output"}}, "ok"]}}
+        goto: fin
+  - id: corriger
+    type: agent
+    prompt: corrige
+{corriger}
+    next: tester
+  - id: abandon
+    type: log
+    message: abandon
+{abandon}
+  - id: fin
+    type: end
+"""
+
+    def _boucle(self, tester="", corriger="", abandon=""):
+        text = self.BOUCLE.format(tester=tester, corriger=corriger, abandon=abandon)
+        issues = schema.check(text)
+        self.assertEqual(errors(issues), [])
+        return [m for m in warnings(issues) if "cycle" in m]
+
+    def test_agent_dans_un_cycle_sans_limite(self):
+        msg, = self._boucle()
+        self.assertIn("« corriger »", msg)
+        self.assertIn("tester, corriger", msg)
+
+    def test_limite_sur_n_importe_quelle_etape_du_cycle(self):
+        self.assertEqual(self._boucle(corriger="    max_visits: 3"), [])
+        self.assertEqual(self._boucle(tester="    max_visits: 3"), [])
+
+    def test_sortie_de_secours_qui_relance_la_boucle(self):
+        # tester est borné, mais sa sortie de secours repasse par l'agent : la boucle reste sans limite
+        self.assertEqual(len(self._boucle(tester="    max_visits: 3\n    on_max_visits: corriger")), 1)
+
+    def test_refus_humain_qui_revient_a_l_agent(self):
+        text = ("name: t\nsteps:\n  - id: a\n    type: agent\n    prompt: x\n"
+                "  - id: porte\n    type: human_approval\n    message: ok ?\n"
+                "    on_approve: fin\n    on_reject: a\n  - id: fin\n    type: end\n")
+        self.assertEqual(len([m for m in warnings(schema.check(text)) if "cycle" in m]), 1)
+
+    def test_aretes_et_cycles(self):
+        steps = [{"id": "a", "type": "log", "next_if": [{"when": True, "goto": "c"}]},
+                 {"id": "b", "type": "log", "next": "a", "max_visits": 2, "on_max_visits": "d"},
+                 {"id": "c", "type": "human_approval", "on_approve": "d", "on_reject": "a"},
+                 {"id": "d", "type": "end"}]
+        self.assertEqual([(e["from"], e["to"], e["kind"]) for e in schema.aretes(steps)], [
+            ("a", "c", "condition"), ("a", "b", "sequence"), ("b", "d", "max_visits"), ("b", "a", "next"),
+            ("c", "d", "approve"), ("c", "a", "reject")])
+        self.assertEqual(schema.cycles(steps), [["a", "b", "c"]])
+        self.assertEqual(schema.cycles_sans_limite(steps), [["a", "c"]])
+
+
 if __name__ == "__main__":
     unittest.main()

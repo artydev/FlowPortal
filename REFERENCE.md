@@ -19,6 +19,8 @@ _Générée par `python engine.py --nodes --md` à partir des `@register` de `no
 - `next_if` : routage JsonLogic : liste de branches {when: <règle>, goto: <id>}, la première vraie gagne ; une branche sans « when » est la branche par défaut ; aucune ne convient -> « next » ou l'étape suivante de la liste
 - `continue_on_error` : true = le workflow continue même si l'étape échoue
 - `next` : id de l'étape suivante (défaut : l'étape suivante dans la liste)
+- `max_visits` : nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}
+- `on_max_visits` : id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)
 - `on_approve` : human_approval : id de l'étape suivante si approuvé
 - `on_reject` : human_approval : id de l'étape suivante si rejeté
 

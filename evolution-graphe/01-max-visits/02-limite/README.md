@@ -1,6 +1,6 @@
 # 01.02 · Arrêt au-delà de max_visits
 
-Étape : [01 · Limite de passages par étape (max_visits)](../README.md) · statut : à faire
+Étape : [01 · Limite de passages par étape (max_visits)](../README.md) · statut : fait
 
 ## Objectif
 
@@ -29,4 +29,13 @@ python evolution-graphe/lancer_tests.py 01-max-visits/02-limite
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-22)
+
+- Le contrôle se fait avant l'exécution : avec `max_visits: 3`, l'étape s'exécute 3 fois et la 4e
+  arrivée arrête le workflow avec « étape « a » : max_visits (3) atteint ».
+- `run()` renvoie `status: error`, ce message et `step_id` = l'étape bornée.
+- Le passage refusé n'est pas compté : `{{a.visits}}` reste à 3 et `{{a.output}}` garde le dernier résultat.
+- `MAX_STEP_RUNS = 500` reste en place comme garde-fou global.
+- 2 tests ajoutés à `tests/test_engine.py` (classe `MaxVisitsTests`).

@@ -20,6 +20,7 @@ import re
 
 import yaml
 
+import sortie_structuree
 from nodes import PARAMS, REGISTRY, SUMMARIES
 
 # ── mots-clés du fichier ──────────────────────────────────────────────────────
@@ -78,6 +79,7 @@ _JSON_TYPES = {
     "arguments":         ["object", "string"],
     "max_chars":         ["integer", "string"],
     "max_visits":        "integer",
+    "output_schema":     "object",
 }
 
 _VAR_RE = re.compile(r"\{\{(.+?)\}\}")      # même motif que le moteur
@@ -300,6 +302,9 @@ def check(text: str) -> list:
             if sid and step["on_max_visits"] == sid:
                 add("error", sp.get("on_max_visits", start),
                     f"{label} : « on_max_visits » ne peut pas désigner l'étape elle-même")
+        if "output_schema" in params and "output_schema" in step:
+            for level, msg in sortie_structuree.verifier_schema(step["output_schema"]):
+                add(level, sp.get("output_schema", start), f"{label} : {msg}")
         nif = step.get("next_if")
         if nif is not None:
             if not isinstance(nif, list):

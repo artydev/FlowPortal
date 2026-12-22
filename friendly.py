@@ -47,6 +47,7 @@ _RULES = [
     (r"« type » manquant|type « .* inconnu", "cette étape utilise une action qui n'existe pas."),
     (r"clé « .* inconnue", "un réglage de cette étape n'est pas reconnu, il sera ignoré."),
     (r"ne désigne aucune étape", "cette étape renvoie vers une étape qui n'existe pas."),
+    (r"output_schema", "le format de réponse attendu de l'IA est mal décrit dans cette étape."),
     (r"cycle sans limite", "cette étape peut se répéter un très grand nombre de fois : fixez un nombre maximal de répétitions."),
     (r"max_visits", "le nombre maximal de répétitions de cette étape est mal réglé."),
     (r"on_\w+.* absent|absent, le workflow s'arrêtera", "dites ce qui se passe ensuite (si vous acceptez ou refusez), sinon le déroulement s'arrête ici."),

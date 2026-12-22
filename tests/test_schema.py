@@ -172,5 +172,60 @@ steps:
         self.assertEqual(schema.cycles_sans_limite(steps), [["a", "c"]])
 
 
+class OutputSchemaTests(unittest.TestCase):
+
+    def _check(self, *lignes):
+        text = "name: t\nsteps:\n  - id: a\n    type: agent\n    prompt: x\n    output_schema:\n"
+        return schema.check(text + "".join(f"      {ligne}\n" for ligne in lignes))
+
+    def test_schema_correct(self):
+        self.assertEqual(self._check(
+            "type: object", "description: le tri", "required: [urgence]", "properties:",
+            "  urgence: {type: integer, minimum: 1, maximum: 5}",
+            "  tags: {type: array, items: {enum: [ui, api]}}"), [])
+
+    def test_erreurs(self):
+        for attendu, lignes in {
+            "un schéma doit être un dictionnaire": [""],
+            "output_schema : type « entier » non géré": ["type: entier"],
+            "la réponse est toujours un objet": ["type: array"],
+            "« required » doit être une liste": ["required: urgence"],
+            "« properties » doit être un dictionnaire": ["properties: [a]"],
+            "output_schema.a : un schéma doit être un dictionnaire": ["properties: {a: string}"],
+            "output_schema.a.b[] : type « texte »": [
+                "properties: {a: {properties: {b: {items: {type: texte}}}}}"],
+            "« enum » doit être une liste": ["properties: {a: {enum: []}}"],
+            'la valeur "x" n\'est pas un entier': ["properties: {a: {type: integer, enum: [1, x]}}"],
+            "mettez une date entre guillemets": ["properties: {a: {enum: [2026-01-01]}}"],
+            "« minimum: haut » doit être un nombre": ["properties: {a: {minimum: haut}}"],
+            "« minimum: 5 » dépasse « maximum: 1 »": ["properties: {a: {minimum: 5, maximum: 1}}"],
+            "le nom de champ « False » doit être un texte": ["properties: {no: {type: integer}}"],
+        }.items():
+            with self.subTest(lignes=lignes):
+                trouves = [(lvl, line) for lvl, line, m in self._check(*lignes) if attendu in m]
+                self.assertEqual(trouves, [("error", 6)])
+
+    def test_avertissements(self):
+        for attendu, ligne in {
+            "« pattern » n'est pas géré": "properties: {a: {pattern: x}}",
+            "« required » cite « urgense »": "{required: [urgense], properties: {urgence: {type: integer}}}",
+            "« enum » contient true ou false": "properties: {a: {enum: [yes, no]}}",
+        }.items():
+            with self.subTest(ligne=ligne):
+                issues = self._check(ligne)
+                self.assertEqual(errors(issues), [])
+                self.assertIn(attendu, warnings(issues)[0])
+
+    def test_reserve_a_l_etape_agent(self):
+        text = "name: t\nsteps:\n  - id: a\n    type: log\n    message: x\n    output_schema: {type: entier}\n"
+        self.assertEqual(errors(schema.check(text)), [])
+        self.assertIn("inconnue", warnings(schema.check(text))[0])
+
+    def test_message_pour_les_non_techniciens(self):
+        import friendly
+        (_, _, message), = self._check("type: entier")
+        self.assertIn("format de réponse", friendly.friendly_problem(message))
+
+
 if __name__ == "__main__":
     unittest.main()

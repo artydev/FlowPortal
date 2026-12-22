@@ -20,6 +20,12 @@ Default connection settings can be overridden per-step:
     csagent_url:  http://localhost:9090
     csagent_key:  my-other-key
     auto_confirm: true
+
+Sortie structurée
+─────────────────
+Avec `output_schema`, la réponse doit être un objet JSON conforme (voir sortie_structuree.py) ; il est rangé
+dans `data` : {{id.data.champ}}, ou {"var": "id.data.champ"} dans next_if. Une réponse non conforme est
+redemandée une fois, avec les erreurs ; un second échec met l'étape en erreur.
 """
 
 import http.client
@@ -32,6 +38,7 @@ import time
 from urllib.request import urlopen, Request
 from urllib.error   import URLError, HTTPError
 from urllib.parse   import quote
+import sortie_structuree
 from . import register
 
 # ── defaults (match start_agent scripts) ──────────────────────────────────────
@@ -57,6 +64,7 @@ def current_url() -> str:
 def current_key() -> str:
     return _settings["key"]
 
+MAX_RELANCES = 1           # output_schema : nouvelles demandes après une réponse non conforme (borne le coût)
 IDLE_NOTICE_EVERY = 15     # seconds of silence before a "still waiting" notice
 
 # ── ANSI colours (re-declared locally so this module is self-contained) ───────
@@ -190,6 +198,8 @@ def _post_confirm(url: str, key: str, approved: bool):
     "csagent_key":  ("clé d'API (défaut demo-secret)", False),
     "timeout":      ("secondes sans donnée avant abandon (défaut 180)", False),
     "auto_confirm": ("true = approuver automatiquement les demandes de confirmation de CSAgent", False),
+    "output_schema": ("schéma (sous-ensemble de JSON Schema : type, required, properties, enum, minimum, maximum, items) "
+                      "de l'objet JSON que CSAgent doit renvoyer ; l'objet vérifié se lit avec {{id.data.champ}}", False),
 })
 def agent(params: dict) -> dict:
     """
@@ -203,12 +213,57 @@ def agent(params: dict) -> dict:
         auto_confirm (bool): approve CSAgent's `confirm` requests automatically
                              (default false → ask the human). Also enabled by the
                              environment variable CSFLOW_AUTO_CONFIRM=1.
+        output_schema (dict): la réponse doit être un objet JSON conforme à ce schéma
 
     Output fields:
         output:   last thought the agent produced (its final answer)
         thoughts: all thoughts joined with newlines
+        data:     l'objet JSON vérifié (avec output_schema seulement)
     """
-    prompt   = params.get("prompt", "").strip()
+    prompt = params.get("prompt", "").strip()
+    schema = params.get("output_schema")
+    if schema is None:
+        return _echange(params, prompt)
+
+    schema = {"type": "object", **schema}
+    cancel, emit = params.get("_cancel"), params.get("_callback")
+    thoughts, erreurs = [], []
+    for essai in range(1 + MAX_RELANCES):
+        if essai:
+            if cancel is not None and cancel.is_set():
+                return {"output": "Arrêté par l'utilisateur", "status": "error"}
+            msg = "réponse non conforme à output_schema, CSAgent est relancé : " + " ; ".join(erreurs)
+            if emit:
+                emit({"type": "agent_warning", "data": msg})
+            else:
+                print(f"  {_YLW}⚠  {msg}{_RST}")
+        result = _echange(params, sortie_structuree.consigne(prompt, schema, erreurs))
+        if result["status"] != "ok":                 # CSAgent injoignable, arrêt demandé… : rien à vérifier
+            return result
+        thoughts.append(result["thoughts"])
+        data, erreurs = _lire_reponse(result["output"], schema)
+        if not erreurs:
+            return {**result, "thoughts": "\n".join(thoughts), "data": data}
+    return {"output": _non_conforme(erreurs, result["output"]), "thoughts": "\n".join(thoughts), "status": "error"}
+
+
+def _lire_reponse(texte: str, schema: dict):
+    """(objet JSON, []) si la réponse est conforme, sinon (None, erreurs)."""
+    data = sortie_structuree.extraire_json(texte)
+    if data is None:
+        return None, ["aucun objet JSON lisible dans la réponse"]
+    erreurs = sortie_structuree.valider(data, schema)
+    return (None, erreurs) if erreurs else (data, [])
+
+
+def _non_conforme(erreurs: list, texte: str) -> str:
+    extrait = texte if len(texte) <= 500 else texte[:499] + "…"
+    return (f"La réponse de CSAgent ne respecte pas output_schema, même après {MAX_RELANCES} relance :\n"
+            + "\n".join(f"- {e}" for e in erreurs) + f"\nRéponse reçue : {extrait}")
+
+
+def _echange(params: dict, prompt: str) -> dict:
+    """Un aller-retour avec CSAgent : envoie `prompt`, suit le flux et rend {output, thoughts, status}."""
     url      = str(params.get("csagent_url") or current_url())
     key      = str(params.get("csagent_key") or current_key())
     timeout  = int(params.get("timeout", 180))

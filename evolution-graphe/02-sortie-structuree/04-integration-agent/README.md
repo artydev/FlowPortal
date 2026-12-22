@@ -1,6 +1,6 @@
 # 02.04 · Intégration dans l'étape agent
 
-Étape : [02 · Sortie structurée de l'étape agent (output_schema)](../README.md) · statut : à faire
+Étape : [02 · Sortie structurée de l'étape agent (output_schema)](../README.md) · statut : fait
 
 ## Objectif
 
@@ -32,5 +32,15 @@ python evolution-graphe/lancer_tests.py 02-sortie-structuree/04-integration-agen
 
 ## Fini quand
 
-- [ ] tests verts
-- [ ] démonstration `exemples/demo_classement.yaml` testée avec le vrai CSAgent
+- [x] tests verts
+- [x] démonstration `exemples/demo_classement.yaml` testée avec le vrai CSAgent
+
+## Réalisation (2026-12-22)
+
+- L'étape `agent` renvoie `{output, thoughts, data, status}` ; `output` reste le texte complet de la réponse.
+- L'ancien corps de `agent()` est devenu `_echange(params, prompt)`, sans modification : sans
+  `output_schema`, le prompt envoyé et le résultat sont les mêmes qu'avant.
+- La racine est toujours un objet : `type: object` est ajouté s'il manque.
+- 2 tests ajoutés (classe `AgentTests`, avec un petit serveur local à la place de CSAgent).
+- Démonstration lancée par Artydev avec le vrai CSAgent (Windows, modèle `deepseek-v4-flash`) : réponse conforme
+  au premier essai, `{"categorie": "bug", "urgence": 5}`, puis passage par `escalade`.

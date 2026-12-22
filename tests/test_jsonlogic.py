@@ -147,5 +147,36 @@ steps:
         self.assertEqual([i for i in schema.check(_ROUTE % "x") if i[0] == "error"], [])
 
 
+class ResumeTests(unittest.TestCase):
+    """jsonlogic.resume : une règle lisible, pour les libellés de la vue graphe."""
+
+    def test_regles(self):
+        var = {"var": "statut.output"}
+        for rule, attendu in [
+            ({"==": [var, "ROUGE"]}, "statut = ROUGE"),
+            ({">=": [{"var": "analyse.data.urgence"}, 4]}, "analyse.data.urgence ≥ 4"),
+            ({"!=": [var, ""]}, "statut ≠ vide"),
+            ({"==": [var, True]}, "statut = vrai"),
+            ({"==": [var, None]}, "statut = rien"),
+            ({"<": [1, {"var": "n"}, 5]}, "1 < n < 5"),
+            ({"in": [var, ["a", "b"]]}, "statut dans a, b"),
+            ({"!": var}, "non statut"),
+            ({"!": {"==": [var, 1]}}, "non (statut = 1)"),
+            ({"!!": {"==": [var, 1]}}, "statut = 1"),
+            ({"and": [{"==": [var, 1]}, {"or": [{"var": "x"}, {">": [{"var": "y"}, 2]}]}]},
+             "statut = 1 et (x ou y > 2)"),
+            ({"==": [{"%": [{"var": "n"}, 2]}, 0]}, "(n % 2) = 0"),
+            ({"min": [1, {"var": "n"}]}, "min(1, n)"),
+            (True, "vrai"),
+        ]:
+            with self.subTest(rule=rule):
+                self.assertEqual(jsonlogic.resume(rule), attendu)
+
+    def test_regle_mal_formee_ne_leve_pas(self):
+        for rule in ({}, {"a": 1, "b": 2}, {"var": []}, {"==": []}, [], "texte"):
+            with self.subTest(rule=rule):
+                self.assertIsInstance(jsonlogic.resume(rule), str)
+
+
 if __name__ == "__main__":
     unittest.main()

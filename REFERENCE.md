@@ -19,6 +19,8 @@ _Générée par `python engine.py --nodes --md` à partir des `@register` de `no
 - `next_if` : routage JsonLogic : liste de branches {when: <règle>, goto: <id>}, la première vraie gagne ; une branche sans « when » est la branche par défaut ; aucune ne convient -> « next » ou l'étape suivante de la liste
 - `continue_on_error` : true = le workflow continue même si l'étape échoue
 - `next` : id de l'étape suivante (défaut : l'étape suivante dans la liste)
+- `max_visits` : nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}
+- `on_max_visits` : id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)
 - `on_approve` : human_approval : id de l'étape suivante si approuvé
 - `on_reject` : human_approval : id de l'étape suivante si rejeté
 
@@ -33,6 +35,7 @@ Envoie une instruction à CSAgent et suit son raisonnement en direct ; sortie : 
 - `csagent_key` : clé d'API (défaut demo-secret)
 - `timeout` : secondes sans donnée avant abandon (défaut 180)
 - `auto_confirm` : true = approuver automatiquement les demandes de confirmation de CSAgent
+- `output_schema` : schéma (sous-ensemble de JSON Schema : type, required, properties, enum, minimum, maximum, items) de l'objet JSON que CSAgent doit renvoyer ; l'objet vérifié se lit avec {{id.data.champ}}
 
 ### end
 Termine le workflow (étape finale, aucune étape ne peut la suivre).
@@ -135,6 +138,7 @@ Demande un texte à l'humain (saisie, interface graphique ou terminal) ; sortie 
 - `{{run_id}}` : identifiant unique du run, format `AAAA-MM-JJ_HH-MM-SS` — stable pour toute l'exécution ; utilisez-le dans les `path` pour isoler les sorties de chaque run (ex. `output/{{run_id}}/fichier.csv`)
 - `{{env.NOM}}` : variable d'environnement NOM
 - `{{id.output}}` : résultat de l'étape « id » ; autres champs : {{id.returncode}}, {{id.stdout}}, {{id.status}}... selon le type
+- `{{id.champ.cle.0}}` : chemin imbriqué dans un dictionnaire ou une liste (index à partir de 0) ; chemin absent = chaîne vide ; un dictionnaire ou une liste est rendu en JSON compact
 - `{{nom}}` : variable déclarée dans `inputs`
 
 ## Client MCP : appeler un serveur sans CSAgent (`mcp_tools`, `mcp_call`)

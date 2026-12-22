@@ -1,0 +1,25 @@
+name: tri-des-demandes
+inputs:
+  demande: "Comment je relance le service d'impression sur srv-print-02 ?"
+steps:
+  - id: aiguillage
+    type: route
+    question: "Quel traitement pour cette demande ? {{demande}}"
+    choices:
+      analyse_code: "question sur du code source ou une erreur"
+      recherche_doc: "question sur la documentation ou une procédure"
+      humain: "demande ambiguë ou sensible"
+    default: humain
+  - id: analyse_code
+    type: agent
+    prompt: "Analyse : {{demande}}"
+    next: fin
+  - id: recherche_doc
+    type: agent
+    prompt: "Cherche la procédure : {{demande}}"
+    next: fin
+  - id: humain
+    type: user_input
+    message: "Demande transmise à un humain ({{aiguillage.raison}})"
+  - id: fin
+    type: end

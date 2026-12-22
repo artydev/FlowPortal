@@ -84,6 +84,8 @@ Toute autre clé de premier niveau est signalée comme avertissement (probable f
 | `skip_if` | non | expression Python ; si **vraie**, l'étape est **ignorée** (voir 4.3) |
 | `continue_on_error` | non | `true` = le workflow continue même si l'étape échoue |
 | `next` | non | id de l'étape suivante (défaut : l'étape suivante dans la liste) |
+| `max_visits` | non | nombre maximal de passages sur l'étape (entier ≥ 1) ; **à mettre sur toute étape `agent` d'une boucle** (voir 3.2) |
+| `on_max_visits` | non | étape où aller au passage de trop ; sans elle, le workflow s'arrête en erreur |
 | `on_approve` | non | `human_approval` seulement : étape suivante si **approuvé** |
 | `on_reject` | non | `human_approval` seulement : étape suivante si **rejeté** |
 
@@ -100,9 +102,11 @@ validation (schema.check) → s'il y a une ERREUR : le workflow n'est pas exécu
 ctx = { nom_input: {"output": str(valeur)} pour chaque input }
 courant = id de la première étape
 tant que courant :
+    si max_visits passages déjà faits : aller à on_max_visits s'il existe, sinon ARRÊT en erreur
+    visits[id] += 1       (rangé dans ctx[id].visits)
     si skip_if vrai : ctx[id] = {output:"", status:"skipped"} ; passer à l'étape suivante (règle 3.2)
     si type == end  : afficher message ; FIN du workflow
-    params = toutes les clés de l'étape (sauf id,type,skip_if,continue_on_error,description,next,on_approve,on_reject)
+    params = toutes les clés de l'étape (sauf id,type,skip_if,continue_on_error,description,next,on_approve,on_reject,max_visits,on_max_visits)
              avec {{variables}} substituées dans TOUTES les chaînes (y compris dans listes/dictionnaires)
     résultat = handler(params)  ; ctx[id] = résultat
     si résultat.status == "error" et pas continue_on_error : ABANDON ("Workflow aborted")
@@ -123,10 +127,11 @@ Faite **avant** l'exécution de l'étape, dans toutes les valeurs texte de l'ét
 | `{{nom}}` | input déclaré dans `inputs` |
 | `{{id}}` | = `{{id.output}}` |
 | `{{id.champ}}` | champ du résultat de l'étape `id` (voir « champs produits », section 5) |
+| `{{id.champ.cle.0}}` | chemin imbriqué : descend dans un dictionnaire (clé) ou une liste (index à partir de 0), ex. `{{analyse.value.tags.0}}` |
 
 Règles importantes :
 - Une variable **inconnue ou pas encore calculée** devient **une chaîne vide** (aucune erreur !). Vérifie toujours que l'étape référencée est **avant** et **n'a pas été ignorée** (`skip_if`).
-- Tout est du **texte** : `{{x.returncode}}` donne `"0"`. Dans `skip_if`/`transform`, un nombre se compare **sans quotes** (`{{x.returncode}} == 0`), un texte **avec quotes** (`'{{x.output}}' == 'ROUGE'`).
+- Tout est du **texte** : `{{x.returncode}}` donne `"0"` ; un dictionnaire ou une liste devient du **JSON compact** (`["ui","urgent"]`). Dans `skip_if`/`transform`, un nombre se compare **sans quotes** (`{{x.returncode}} == 0`), un texte **avec quotes** (`'{{x.output}}' == 'ROUGE'`).
 - Dans `skip_if` et `transform`, la valeur est insérée comme une **donnée**, jamais comme du code : entre guillemets (`'{{x.output}}'`) elle est échappée (apostrophes, retours à la ligne, antislash sans risque) ; sans guillemets, un nombre reste un nombre et tout autre texte devient un texte. **Utilise toujours les guillemets pour du texte**, et n'écris pas `{{…}}` dans un littéral brut `r'…'`. Les attributs internes (`__class__`, `_x`…) sont refusés dans ces expressions.
 - Partout ailleurs (`shell`, `python`, `content`…) la substitution est **textuelle et aveugle** : une valeur contenant guillemets, retours à la ligne, `;` ou accolades déforme le code. **Ne mets jamais la sortie d'une étape `agent` (ou d'une page web, d'un mail) dans un `cmd` ou un `code`** : fais-la écrire dans un fichier et lis-le avec un outil déterministe.
 - `{{` et `}}` **littéraux** dans un `content`, `code` ou `prompt` (dictionnaires Python/JSON, f-strings, templates) sont **pris pour des variables** et remplacés (par du vide). Écris le contenu autrement (concaténation, `dict()`, ou un seul `{` quand c'est possible — seuls les **doubles** accolades sont interprétés).
@@ -142,7 +147,7 @@ Règles importantes :
 Cas particuliers :
 - Une étape **ignorée** (`skip_if`) suit la même règle (`next` si présent, sinon la suivante). Un `human_approval` ignoré part sur `on_reject`.
 - **Piège des branches** : la fin d'une branche « approuvé » tombe, sans `next`, sur l'étape juste en dessous — souvent la branche « rejeté ». Termine chaque branche par `next: <étape_commune>` ou par une étape `type: end`.
-- Les boucles sont possibles avec `next` pointant en arrière (ex. corriger → retester → si échec retourner corriger), **mais** il n'y a pas de compteur : prévois toujours une sortie (`human_approval` ou `skip_if`) pour ne pas boucler indéfiniment.
+- Les boucles sont possibles avec `next` pointant en arrière (ex. corriger → retester → si échec retourner corriger), **mais** borne-les toujours avec `max_visits` sur l'étape coûteuse (l'`agent`) et `on_max_visits` vers une étape d'abandon. `{{corriger.visits}}` donne le nombre de passages. Sans limite, seul le garde-fou global (500 étapes) arrête la boucle.
 
 ### 3.3 Erreurs
 
@@ -212,8 +217,31 @@ Mets **toujours** entre quotes les `{{variables}}` textuelles : `'{{x.output}}'`
 | `csagent_key` | non | défaut `demo-secret` |
 | `timeout` | non | secondes **sans donnée** avant abandon (défaut 180) |
 | `auto_confirm` | non | `true` = approuver automatiquement les demandes de confirmation de CSAgent (équivalent de `csagent --yes`) |
+| `output_schema` | non | schéma de l'objet JSON attendu en réponse (voir ci-dessous) |
 
-Sorties : `output` (sa dernière réponse), `thoughts` (tout son raisonnement).
+Sorties : `output` (sa dernière réponse), `thoughts` (tout son raisonnement), `data` (objet JSON vérifié, avec `output_schema` seulement).
+
+**Dès qu'une étape suivante dépend de la réponse** (`next_if`, `skip_if`, `{{id.data.champ}}`), déclare un `output_schema` au lieu de chercher un mot dans `output` :
+```yaml
+  - id: analyse
+    type: agent
+    prompt: "Classe ce ticket : {{ticket}}"
+    output_schema:
+      type: object
+      required: [categorie, urgence]
+      properties:
+        categorie: {enum: [bug, demande, question]}
+        urgence: {type: integer, minimum: 1, maximum: 5}
+    next_if:
+      - when: {">=": [{"var": "analyse.data.urgence"}, 4]}
+        goto: escalade
+      - goto: file_normale
+```
+- La racine est toujours `type: object`. Mots-clés gérés : `type` (`object string integer number boolean array`), `required`, `properties`, `enum`, `minimum`, `maximum`, `items` ; les autres sont ignorés (avertissement).
+- Mets dans `required` tout champ utilisé ensuite : un champ facultatif absent donne une chaîne vide.
+- N'écris pas « réponds en JSON » dans le prompt : la consigne et le schéma y sont ajoutés. Garde le schéma court, il voyage aussi dans l'URL.
+- Réponse non conforme : une relance automatique, puis l'étape est en erreur.
+- Dans `enum`, mets `"yes"`, `"no"`, `"on"`, `"off"` entre guillemets (sinon YAML lit `true`/`false`).
 
 Règles d'or pour les prompts :
 - Le prompt voyage dans l'**URL de la requête** : reste **bref et précis** (quelques dizaines de lignes max).
@@ -460,7 +488,7 @@ Depuis le dossier de l'application (`workflow\`) :
 | `python engine.py workflows\mon.yaml` | exécute en terminal |
 | `python app.py` ou `FlowPortal.exe` | lance l'interface |
 
-Ce que la validation détecte : YAML invalide, `steps` vide/absent, étape non-dictionnaire, `id` manquant (avertissement) ou en double (erreur), `type` manquant/inconnu (erreur + suggestion), clé inconnue (avertissement + suggestion), paramètre **obligatoire** manquant (erreur), `next`/`on_approve`/`on_reject` visant une étape inexistante (erreur + suggestion), branche `human_approval` sans cible (avertissement), variable `{{x}}` ne correspondant à aucune étape ni entrée (avertissement).
+Ce que la validation détecte : YAML invalide, `steps` vide/absent, étape non-dictionnaire, `id` manquant (avertissement) ou en double (erreur), `type` manquant/inconnu (erreur + suggestion), clé inconnue (avertissement + suggestion), paramètre **obligatoire** manquant (erreur), `next`/`on_approve`/`on_reject`/`on_max_visits` visant une étape inexistante (erreur + suggestion), `max_visits` qui n'est pas un entier ≥ 1 (erreur), étape `agent` dans une boucle sans limite (avertissement), `output_schema` mal écrit (erreur), branche `human_approval` sans cible (avertissement), variable `{{x}}` ne correspondant à aucune étape ni entrée (avertissement).
 
 **Ce qu'elle ne détecte pas** : une étape référencée **avant** d'exister dans l'ordre d'exécution, un `skip_if` mal formé, un chemin faux, un prompt trop long, des accolades littérales. Ces points relèvent de ta relecture.
 
@@ -494,7 +522,8 @@ Dans VS Code, ajoute en première ligne : `# yaml-language-server: $schema=../cs
 | Fichier | Illustre |
 |---|---|
 | `demo_report.yaml` | `file_write` → `agent` (analyse et rapport) → `file_read` → `log` |
-| `demo_autofix.yaml` | script cassé → `python` (échec attendu, `continue_on_error`) → `agent` (corrige) → `python` (vérifie) |
+| `demo_autofix.yaml` | boucle bornée : script cassé → `python` (échec attendu, `continue_on_error`) → `agent` (corrige, `max_visits: 3`) → retour à `python`, ou abandon |
+| `demo_classement.yaml` | `agent` avec `output_schema` → `next_if` sur `analyse.data.urgence` |
 | `demo_code_review.yaml` | revue de code par l'agent |
 | `dev_fix_tests.yaml` | boucle développeur : tests → correction par CSAgent → retest → diff → validation → commit ou rollback |
 | `copil_projet.yaml` | COPIL : indicateurs calculés en Python, risques/actions/rapport par CSAgent, note d'escalade conditionnelle (`skip_if` sur le statut), validation avant diffusion |

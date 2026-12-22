@@ -39,6 +39,8 @@ _FILENAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]*\.ya?ml$")
 _MCP_TYPES = ("mcp_tools", "mcp_call")
 
 MAX_OUTPUT = 2000          # caractères conservés par étape dans l'historique
+MAX_PATH = 500             # étapes conservées dans le chemin d'un lancement (comme engine.MAX_STEP_RUNS)
+MAX_EDGE_LABEL = 80        # caractères conservés pour le libellé d'une arête du graphe
 MAX_RUNS = 200             # lancements conservés dans runs.jsonl
 
 
@@ -238,6 +240,7 @@ class RunRecorder:
         self._steps: list = []
         self._by_id: dict = {}
         self._start: dict = {}
+        self._path: list = []              # ids des étapes dans l'ordre de démarrage, répétitions comprises
         self._name = Path(filename).stem
         self._done = False
         self._error = ""
@@ -277,6 +280,8 @@ class RunRecorder:
                 if kind == "step_start":
                     st["status"] = "running"
                     self._start[sid] = self._clock()
+                    if len(self._path) < MAX_PATH:
+                        self._path.append(sid)
                 elif kind == "step_skip":
                     st["status"], st["output"] = "skipped", clip(ev.get("reason", ""), 300)
                 else:
@@ -317,7 +322,7 @@ class RunRecorder:
                 "started": _iso(self._t0), "start_ts": self._t0,
                 "duration": round(ts - self._t0, 1), "status": status,
                 "error": clip(error or self._error, 500), "inputs": self._inputs,
-                "steps": self._steps, "warnings": self._warnings[:20],
+                "steps": self._steps, "path": self._path, "warnings": self._warnings[:20],
                 "files": self._portal.files_written(self.filename, self._steps),
             }
             self._portal.history.append(self._record)
@@ -458,6 +463,41 @@ class Portal:
             return {"ok": True, "filename": path.name, "yaml": path.read_text(encoding="utf-8")}
         except (PortalError, OSError) as exc:
             return {"ok": False, "error": str(exc)}
+
+    def graph(self, filename) -> dict:
+        """Graphe d'un workflow, pour l'onglet « Graphe » : {"nodes", "edges", "cycles"}, dans l'ordre du YAML.
+
+        nœud   : {id, type, label, icon, shape, max_visits} ; shape = « decision » (validation, next_if), « end »
+                 ou « step » ; max_visits = None sans limite
+        arête  : {from, to, kind, label} (voir schema.aretes)
+        cycles : [[id, …]], les boucles du workflow (voir schema.cycles)
+
+        Un workflow absent ou illisible lève PortalError. Un workflow qui a des erreurs (cible inexistante…) est
+        quand même dessiné, avec ce qui est exploitable : le graphe aide aussi à trouver l'erreur."""
+        path = self.workflow_path(filename)
+        try:
+            wf = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            raise PortalError(f"Workflow illisible : {str(exc).splitlines()[0]}") from exc
+        steps = wf.get("steps") if isinstance(wf, dict) else None
+        if not isinstance(steps, list):
+            raise PortalError("Workflow illisible : « steps » doit être une liste d'étapes.")
+        # mêmes ids par défaut que le moteur (step_1, step_2…) ; un id en double ne donne qu'un nœud
+        sans_id = {f"step_{i + 1}" for i, s in enumerate(steps) if isinstance(s, dict) and not s.get("id")}
+        steps = [{**s, "id": s.get("id") or f"step_{i + 1}"} for i, s in enumerate(steps) if isinstance(s, dict)]
+        nodes = {}
+        for s in steps:
+            sid, stype = str(s["id"]), str(s.get("type", "unknown"))
+            shape = "end" if stype == "end" else \
+                "decision" if stype == "human_approval" or s.get("next_if") else "step"
+            nodes.setdefault(sid, {"id": sid, "type": stype, "label": str(s.get("description") or sid),
+                                   "icon": step_kind(stype)["icon"], "shape": shape,
+                                   "max_visits": s.get("max_visits")})
+        edges = [{**e, "from": str(e["from"]), "to": str(e["to"]), "label": clip(e["label"], MAX_EDGE_LABEL)}
+                 for e in schema.aretes(steps)
+                 if not (e["kind"] == "sequence" and e["to"] in sans_id)]     # le moteur s'arrête avant une étape sans id
+        return {"nodes": list(nodes.values()), "edges": edges,
+                "cycles": schema.cycles([{"id": sid} for sid in nodes], edges)}
 
     def check_yaml(self, text: str) -> dict:
         issues = _issues(schema.check(str(text))) + _output_warnings(str(text))

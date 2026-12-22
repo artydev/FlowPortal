@@ -113,7 +113,7 @@ footer strong { color: var(--head-text); } footer a { color: #bfdbfe; }
 <div class="layout">
 <nav class="toc" aria-label="Sommaire"><p>Sommaire</p>
   <a href="#demarrer">Démarrer</a><a href="#cartes">Les cartes</a><a href="#lancer">Lancer et arrêter</a><a href="#dicter">Dicter une saisie</a>
-  <a href="#liste">Liste et gestion</a><a href="#resultat">Résultat d'un lancement</a><a href="#yaml">Lire et modifier le YAML</a><a href="#creer">Créer un workflow</a><a href="#assistant">L'assistant CSAgent</a><a href="#limites">Limites et dépannage</a></nav>
+  <a href="#liste">Liste et gestion</a><a href="#graphe">Voir le graphe</a><a href="#resultat">Résultat d'un lancement</a><a href="#yaml">Lire et modifier le YAML</a><a href="#creer">Créer un workflow</a><a href="#assistant">L'assistant CSAgent</a><a href="#limites">Limites et dépannage</a></nav>
 <main id="contenu">
 
 <section id="demarrer"><h2>Démarrer</h2>
@@ -148,6 +148,10 @@ footer strong { color: var(--head-text); } footer a { color: #bfdbfe; }
 <p><b>Supprimer</b> demande une confirmation, puis <b>déplace</b> le fichier dans <code>workflows/.corbeille/</code> (la date est ajoutée au nom, la copie <code>.bak</code> suit). Rien n'est effacé définitivement : pour récupérer un workflow, recopiez-le à la main dans <code>workflows/</code>. L'historique des lancements est conservé. La suppression est refusée tant qu'un lancement ou une demande à l'assistant est en cours.</p>
 </section>
 
+<section id="graphe"><h2>Voir le graphe</h2>
+<p>Dans le panneau d'un workflow, l'onglet <b>Graphe</b> montre les étapes et les liens entre elles, avec la condition de chaque branche. Les boucles sont en ambre, avec leur limite (« max 3 »). Pendant un lancement, l'étape en cours est mise en évidence et les étapes sautées sont grisées.</p>
+<p>Dans le résultat d'un lancement, l'onglet <b>Graphe</b> surligne le chemin parcouru et indique le nombre de passages (« ×2 »).</p>
+</section>
 <section id="resultat"><h2>Résultat d'un lancement</h2>
 <p>À la fin d'un lancement, <b>Voir le résultat</b> ouvre une vue plein écran (également accessible depuis « Derniers lancements » et depuis le bandeau des lancements récents) :</p>
 <ul class="bul">

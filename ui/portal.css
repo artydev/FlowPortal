@@ -1282,3 +1282,157 @@ fieldset {
 .category-chip:not([style]) .category-dot {
   background: var(--mute);
 }
+
+/* ── vue graphe (graph-view.js) ───────────────────────────────────────
+   Boucle : ambre. Chemin parcouru et étape en cours : couleur d'accent. L'état a aussi un pictogramme. */
+.tab-bar.panel-tabs {
+  padding: 0;
+}
+.graph-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.graph-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.graph-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+.graph-loop-note {
+  margin: 6px 0 0;
+}
+#run-graph {
+  margin-top: 10px;
+}
+.graph-edge-line {
+  fill: none;
+  stroke: var(--mute);
+  stroke-width: 1.5;
+}
+.graph-edge-arrow {
+  fill: var(--mute);
+}
+.graph-edge rect {
+  fill: var(--bg);
+}
+.graph-edge text {
+  fill: var(--ink);
+  font-size: 12px;
+  text-anchor: middle;
+}
+.graph-edge.is-loop .graph-edge-line {
+  stroke: var(--human);
+  stroke-width: 2;
+}
+.graph-edge.is-loop .graph-edge-arrow {
+  fill: var(--human);
+}
+.graph-edge.is-path .graph-edge-line {
+  stroke: var(--accent);
+  stroke-width: 3.5;
+}
+.graph-edge.is-path .graph-edge-arrow {
+  fill: var(--accent);
+}
+.graph-edge.is-off,
+.graph-node.is-off {
+  opacity: 0.4;
+}
+.graph-node-shape {
+  fill: var(--surface);
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+.graph-node.is-loop .graph-node-shape {
+  stroke: var(--human);
+}
+.graph-node text {
+  fill: var(--ink);
+}
+.graph-node .graph-node-icon {
+  font-size: 17px;
+  text-anchor: middle;
+}
+.graph-node .graph-node-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.graph-node .graph-node-details {
+  fill: var(--mute);
+  font: 11px "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+.graph-badge rect {
+  fill: var(--surface);
+  stroke: var(--human);
+}
+.graph-badge text {
+  fill: var(--human);
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+.graph-badge.is-visits rect {
+  stroke: var(--accent);
+}
+.graph-badge.is-visits text {
+  fill: var(--accent);
+}
+.graph-state {
+  display: none;
+}
+.graph-state circle {
+  fill: var(--mute);
+}
+.graph-state text {
+  fill: var(--surface);
+  font-size: 11px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+.graph-node:is(.is-run, .is-ok, .is-err, .is-wait, .is-skip, .is-stop) .graph-state {
+  display: block;
+}
+.graph-node.is-run .graph-node-shape {
+  fill: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.graph-node.is-run .graph-state circle {
+  fill: var(--accent);
+}
+.graph-node.is-ok .graph-node-shape {
+  stroke: var(--ok);
+}
+.graph-node.is-ok .graph-state circle {
+  fill: var(--ok);
+}
+.graph-node.is-err .graph-node-shape {
+  stroke: var(--bad);
+  stroke-width: 2.5;
+}
+.graph-node.is-err .graph-state circle {
+  fill: var(--bad);
+}
+.graph-node.is-wait .graph-node-shape {
+  fill: color-mix(in srgb, var(--human) 18%, var(--surface));
+  stroke: var(--human);
+  stroke-width: 3;
+}
+.graph-node:is(.is-wait, .is-stop) .graph-state circle {
+  fill: var(--human);
+}
+.graph-node.is-skip .graph-node-shape {
+  stroke-dasharray: 5 4;
+}
+.graph-node.is-skip > :not(.graph-state) {
+  opacity: 0.55;
+}
+.message-box.is-warning {
+  color: var(--human);
+  border-color: var(--human);
+}

@@ -1,0 +1,26 @@
+name: correction-avec-historique
+state:
+  erreurs: {type: list, reduce: append}
+  corrige: {type: boolean, reduce: replace, default: false}
+steps:
+  - id: executer
+    type: python
+    script: tmp/broken.py
+    continue_on_error: true
+    set:
+      erreurs: "{{executer.output}}"
+      corrige: {"==": [{"var": "executer.returncode"}, 0]}
+    next_if:
+      - when: {"var": "state.corrige"}
+        goto: fin
+      - goto: corriger
+  - id: corriger
+    type: agent
+    max_visits: 3
+    prompt: |
+      Le script échoue. Erreurs successives : {{state.erreurs}}
+      Corrige tous les bogues. N'exécute rien.
+    next: executer
+  - id: fin
+    type: end
+    message: "{{state.erreurs}}"

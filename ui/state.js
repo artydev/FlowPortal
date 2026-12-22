@@ -14,8 +14,8 @@
  *    relisent `appState` et réécrivent le DOM ; il n'y a pas de rendu réactif :
  *    après avoir modifié `appState`, il faut rappeler la fonction de rendu concernée.
  *
- * Ordre de chargement : core → html-template → state → workflow-list →
- * workflow-panel → voice → engine-events → yaml-editor → workflow-actions →
+ * Ordre de chargement : core → html-template → state → graph-layout →
+ * graph-view → workflow-list → workflow-panel → voice → engine-events → yaml-editor → workflow-actions →
  * assistant → run-result → main. Un fichier ne doit exécuter, au chargement, que
  * ce qui est défini dans les fichiers précédents (le câblage des événements, qui
  * appelle des fonctions plus tard, est sans risque).

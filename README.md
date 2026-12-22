@@ -12,7 +12,9 @@
 | `portal.py` : cartes, prérequis, lecture et écriture validée du YAML, historique des lancements | **fait**, testé (`tests/test_portal.py`) |
 | Exécutable compilé : `FlowPortal.exe` (Windows) / `FlowPortal` (Linux), à la place de `CSFlow.exe` | **fait** (scripts de build et de démarrage, exemples `mcp.*.example`) |
 | Page du portail (`ui/portal.html`), ouverte par défaut (`--classic` pour l'ancienne interface) : cartes, lancement avec paramètres, validations et saisies, YAML (lecture, édition, plein écran), résultat de chaque lancement | **fait** |
+| Onglet **Graphe** du portail : étapes, branches et boucles d'un workflow, suivi en direct, chemin d'un lancement passé (`Portal.graph`, `ui/graph-layout.js`, `ui/graph-view.js`) | **fait**, testé (`tests/test_portal.py`, `node --test tests/js/*.test.js`, étape 03 de `evolution-graphe/`) |
 | `engine.py` : `WorkflowEngine(..., inputs={...})` remplace les valeurs du bloc `inputs:` | **fait**, testé |
+| `engine.py` : `WorkflowEngine.run()` renvoie `{status, message, step_id, ctx}` (`status` : `done`, `error` ou `cancelled`) ; gabarits `{{…}}` sur des chemins imbriqués | **fait**, testé (`tests/test_engine.py`, étape 00 de `evolution-graphe/`) |
 | Création d'un workflow depuis le portail (à la main, ou décrite à CSAgent par la voix ou au clavier) et modification assistée d'un workflow existant (`assist.py`) | **fait**, testé (`tests/test_assist.py`) |
 
 ### Lancer le portail
@@ -262,7 +264,7 @@ Exemple de sortie en ligne de commande (`python engine.py workflows\demo_autofix
   ✓  Written 312 chars → tmp/broken.py
 
 ────────────────────────────────────────────────────────────────
-  [2/5] first_run  (shell)
+  [2/5] run_script  (python)
   ✗  ZeroDivisionError: division by zero ⏎ …
 
 ────────────────────────────────────────────────────────────────
@@ -274,14 +276,14 @@ Exemple de sortie en ligne de commande (`python engine.py workflows\demo_autofix
   ✓  written
 
 ────────────────────────────────────────────────────────────────
-  [4/5] verify_run  (shell)
+  [4/5] run_script  (python)
   ✓  Average revenue :  11,175.00 ⏎ Total revenue   :  44,700.00
 
 ────────────────────────────────────────────────────────────────
-  [5/5] done  (log)
+  [5/5] done  (end)
+  Script corrigé et vérifié ✓ (exécuté 2 fois)
 
-  Script fixed and verified ✓
-  Output:
+  Sortie :
   Average revenue :  11,175.00
   Total revenue   :  44,700.00
 
@@ -329,7 +331,7 @@ réécrire du code — tout en renvoyant au terminal chaque réflexion et chaque
 | `python` | Exécuter un script Python avec l'interpréteur embarqué | `script` ou `code`, `args`, `cwd`, `timeout` |
 | `http_get` | Requête HTTP GET | `url`, `headers`, `timeout` |
 | `http_post` | Requête HTTP POST | `url`, `body`, `headers`, `timeout` |
-| `agent` | Étape de raisonnement confiée à CSAgent | `prompt`, `csagent_url`, `csagent_key`, `timeout`, `auto_confirm` |
+| `agent` | Étape de raisonnement confiée à CSAgent | `prompt`, `csagent_url`, `csagent_key`, `timeout`, `auto_confirm`, `output_schema` |
 | `transform` | Expression Python | `expression` |
 | `human_approval` | Pause jusqu'à l'accord ou au refus d'un humain | `message` (avec `on_approve` / `on_reject`) |
 | `log` | Afficher un message | `message`, `level` |
@@ -384,8 +386,55 @@ Chaque nœud renvoie au moins `output` et `status`. Champs propres à chaque nœ
 | `http_get` / `http_post` | `body`, `status_code` (entier) |
 | `file_read` | `content` (alias de `output`) |
 | `file_write` | `path` |
-| `agent` | `thoughts` |
+| `agent` | `thoughts` ; `data` (objet JSON vérifié) avec `output_schema` |
 | `transform` | `value` (valeur Python brute) |
+
+Un gabarit peut descendre dans un champ qui contient un dictionnaire ou une liste : on enchaîne les clés et les
+index de liste (à partir de 0) avec des points, comme `{"var": "…"}` dans `next_if`.
+
+```yaml
+- id: analyse
+  type: transform
+  expression: "{'categorie': 'bug', 'tags': ['ui', 'urgent']}"
+- id: resume
+  type: log
+  message: "{{analyse.value.categorie}} ({{analyse.value.tags.0}})"   # bug (ui)
+```
+
+- Un chemin absent (clé ou index qui n'existe pas) donne une chaîne vide, comme un champ absent.
+- Dans un texte (`message`, `prompt`, `cmd`…), un dictionnaire ou une liste est rendu en JSON compact :
+  `{{analyse.value.tags}}` donne `["ui","urgent"]`. Les nombres et les textes sont rendus comme avant.
+- Dans `skip_if` et `transform`, la valeur reste une valeur Python : `len({{analyse.value.tags}})` vaut `2`.
+
+### `output_schema` : une réponse d'agent vérifiée
+
+Pour router sur la réponse d'une étape `agent`, ou en réutiliser des champs, décrivez l'objet JSON attendu :
+```yaml
+- id: analyse
+  type: agent
+  prompt: "Classe ce ticket : {{ticket}}"
+  output_schema:
+    type: object
+    required: [categorie, urgence]
+    properties:
+      categorie: {enum: [bug, demande, question]}
+      urgence:   {type: integer, minimum: 1, maximum: 5}
+  next_if:
+    - when: {">=": [{"var": "analyse.data.urgence"}, 4]}
+      goto: escalade
+    - goto: file_normale
+```
+
+- La demande de répondre en JSON est ajoutée au prompt : inutile de l'écrire. L'objet vérifié est dans `data` :
+  `{{analyse.data.categorie}}`. `output` garde le texte complet de la réponse.
+- Si la réponse n'est pas conforme, CSAgent est relancé **une fois** avec la liste des erreurs. Au second échec,
+  l'étape est en erreur (`continue_on_error` s'applique).
+- Mots-clés gérés : `type` (`object`, `string`, `integer`, `number`, `boolean`, `array`), `required`, `properties`,
+  `enum`, `minimum`, `maximum`, `items`. `description` est transmis à CSAgent : utile pour préciser un champ.
+- `--check` signale un schéma mal écrit. Mettez `"yes"`, `"no"`, `"on"`, `"off"` entre guillemets : YAML les lit
+  sinon comme `true` ou `false`.
+
+Exemple complet : `workflows/demo_classement.yaml`.
 
 ### `skip_if`
 
@@ -405,6 +454,23 @@ Mettez `true` pour que le workflow continue même si l'étape échoue :
   continue_on_error: true
 ```
 
+### `max_visits` et `on_max_visits`
+
+Une boucle (un `next` ou un `next_if` qui revient en arrière) se borne étape par étape :
+```yaml
+- id: corriger
+  type: agent
+  max_visits: 3            # 3 passages au plus
+  on_max_visits: abandon   # au passage de trop, aller ici (sinon le workflow s'arrête en erreur)
+  prompt: "Corrige : {{tester.output}}"
+  next: tester
+```
+
+- `{{corriger.visits}}` (ou `{"var": "corriger.visits"}` dans `next_if`) donne le nombre de passages, une étape
+  ignorée par `skip_if` comprise. Le passage de trop n'exécute pas l'étape et n'est pas compté.
+- `--check` avertit quand une étape `agent` est dans une boucle que rien ne limite.
+- Sans `max_visits`, le seul garde-fou reste la limite globale de 500 étapes par lancement.
+
 ---
 
 ## Fichiers
@@ -414,6 +480,7 @@ workflow/
 ├── app.py                   ← interface EEL (python app.py) ; mode MCP : app.py --mcp
 ├── engine.py                ← exécuteur de workflows (--check, --nodes, --schema)
 ├── mcp_server.py            ← serveur MCP (stdio) : CSAgent lance et suit les workflows
+├── sortie_structuree.py     ← réponse JSON vérifiée d'un agent (output_schema)
 ├── schema.py                ← vocabulaire du YAML : validation, aide, schéma JSON
 ├── csflow.schema.json       ← schéma pour l'autocomplétion VS Code (généré)
 ├── REFERENCE.md             ← liste des types et paramètres (générée)
@@ -438,6 +505,7 @@ workflow/
 ├── workflows/
 │   ├── copil_projet.yaml    ← DÉMO CHEF DE PROJET : préparation d'un COPIL (en français)
 │   ├── demo_autofix.yaml    ← corrige un script cassé
+│   ├── demo_classement.yaml ← classe un ticket (output_schema) puis route sur l'urgence
 │   ├── demo_report.yaml     ← analyse un CSV → rapport markdown
 │   ├── demo_code_review.yaml← inspection + validation humaine + correction
 │   └── dev_fix_tests.yaml   ← tests → CSAgent corrige → re-test → validation → commit

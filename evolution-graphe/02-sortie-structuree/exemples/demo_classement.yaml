@@ -1,0 +1,29 @@
+name: classement-ticket
+category: Démo
+description: CSAgent classe un ticket ; le workflow route sur l'urgence.
+inputs:
+  ticket: "L'export PDF plante depuis la mise à jour, toute l'équipe est bloquée."
+steps:
+  - id: analyse
+    type: agent
+    prompt: "Classe ce ticket : {{ticket}}"
+    output_schema:
+      type: object
+      required: [categorie, urgence]
+      properties:
+        categorie: {enum: [bug, demande, question]}
+        urgence:   {type: integer, minimum: 1, maximum: 5}
+    next_if:
+      - when: {">=": [{"var": "analyse.data.urgence"}, 4]}
+        goto: escalade
+      - goto: file_normale
+  - id: escalade
+    type: log
+    level: warn
+    message: "Urgence {{analyse.data.urgence}} ({{analyse.data.categorie}}) : escalade"
+    next: fin
+  - id: file_normale
+    type: log
+    message: "Ticket {{analyse.data.categorie}} mis en file"
+  - id: fin
+    type: end

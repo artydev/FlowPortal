@@ -39,6 +39,7 @@ _FILENAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]*\.ya?ml$")
 _MCP_TYPES = ("mcp_tools", "mcp_call")
 
 MAX_OUTPUT = 2000          # caractères conservés par étape dans l'historique
+MAX_PATH = 500             # étapes conservées dans le chemin d'un lancement (comme engine.MAX_STEP_RUNS)
 MAX_EDGE_LABEL = 80        # caractères conservés pour le libellé d'une arête du graphe
 MAX_RUNS = 200             # lancements conservés dans runs.jsonl
 
@@ -239,6 +240,7 @@ class RunRecorder:
         self._steps: list = []
         self._by_id: dict = {}
         self._start: dict = {}
+        self._path: list = []              # ids des étapes dans l'ordre de démarrage, répétitions comprises
         self._name = Path(filename).stem
         self._done = False
         self._error = ""
@@ -278,6 +280,8 @@ class RunRecorder:
                 if kind == "step_start":
                     st["status"] = "running"
                     self._start[sid] = self._clock()
+                    if len(self._path) < MAX_PATH:
+                        self._path.append(sid)
                 elif kind == "step_skip":
                     st["status"], st["output"] = "skipped", clip(ev.get("reason", ""), 300)
                 else:
@@ -318,7 +322,7 @@ class RunRecorder:
                 "started": _iso(self._t0), "start_ts": self._t0,
                 "duration": round(ts - self._t0, 1), "status": status,
                 "error": clip(error or self._error, 500), "inputs": self._inputs,
-                "steps": self._steps, "warnings": self._warnings[:20],
+                "steps": self._steps, "path": self._path, "warnings": self._warnings[:20],
                 "files": self._portal.files_written(self.filename, self._steps),
             }
             self._portal.history.append(self._record)

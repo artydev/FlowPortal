@@ -327,6 +327,20 @@ class RecorderTests(Base):
         self.assertEqual(r["steps"][0]["status"], "skipped")
         self.assertEqual(r["warnings"], ["ligne 3 : attention"])
 
+    def test_path_keeps_order_and_repeats(self):
+        rec = self.portal.recorder("demo.yaml", clock=self.clock)
+        feed(rec, [start_event([("ecrire", "file_write", "x"), ("ok", "end", "")]),
+                   {"type": "step_start", "step_id": "ecrire"}, {"type": "step_start", "step_id": "ecrire"},
+                   {"type": "step_start", "step_id": "inconnue"}, {"type": "step_skip", "step_id": "ecrire"},
+                   {"type": "step_start", "step_id": "ok"}, {"type": "workflow_done"}])
+        run_id = rec.finish()["id"]
+        self.assertEqual(self.portal.get_run(run_id)["path"], ["ecrire", "ecrire", "ok"])
+
+    def test_path_is_bounded(self):
+        rec = self.portal.recorder("demo.yaml", clock=self.clock)
+        feed(rec, [start_event([("ecrire", "file_write", "x")])] + [{"type": "step_start", "step_id": "ecrire"}] * 600)
+        self.assertEqual(len(rec.finish()["path"]), portal.MAX_PATH)
+
     def test_finish_is_idempotent(self):
         rec = self.portal.recorder("demo.yaml", clock=self.clock)
         feed(rec, [start_event([("ok", "end", "")]), {"type": "workflow_done"}])

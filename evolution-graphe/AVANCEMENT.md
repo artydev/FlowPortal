@@ -235,6 +235,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 03.03 | `workflow_start` transmet `next_if`. L'interface classique, qui lit ses étapes par `load_workflow`, le reçoit aussi et dessine les branches. 2 tests ajoutés (464 verts). | Claude |
 | 2026-12-22 | 03.04 | Chaque lancement enregistré porte `path`, les ids des étapes dans l'ordre de démarrage, limité à 500. 2 tests ajoutés (466 verts). | Claude |
 | 2026-12-22 | 03.05 | Onglet **Graphe** dans le panneau (suivi en direct) et dans le résultat d'un lancement (chemin parcouru), en SVG écrit à la main (D5). Disposition isolée dans `ui/graph-layout.js`. 3 tests Python (469 verts) et 11 tests JavaScript ajoutés (35 verts). | Claude |
+| 2026-12-22 | 03 | Étape terminée : 12/12 dans `lancer_tests.py 03-vue-graphe`, 469/469 dans la suite existante, 35/35 en JavaScript, `engine.py --check` sans erreur. Rendu vérifié dans Chromium. Rapport : [03-vue-graphe/RAPPORT.md](03-vue-graphe/RAPPORT.md). | Claude |
 
 ## Contenu du dossier
 

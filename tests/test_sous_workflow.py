@@ -47,6 +47,15 @@ steps:
 """
 
 
+def charger_mcp_server():
+    """Le serveur MCP de la racine (tests/mcp_server.py porte le même nom)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("mcp_server_racine", ROOT / "mcp_server.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 class Base(unittest.TestCase):
 
     def setUp(self):
@@ -232,10 +241,7 @@ class ServeurMcpTests(Base):
     """04.02 : suivi par le serveur MCP (csflow_status)."""
 
     def test_progression_et_resultat_du_workflow_principal(self):
-        import importlib.util                    # tests/mcp_server.py porte le même nom : on charge celui de la racine
-        spec = importlib.util.spec_from_file_location("mcp_server_racine", ROOT / "mcp_server.py")
-        mcp_server = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mcp_server)
+        mcp_server = charger_mcp_server()
         self.ecrire({"p.yaml": PARENT, "enfant.yaml": ENFANT})
         run = mcp_server.Run("p.yaml")
         self.lancer("p.yaml", event_callback=run.on_event)
@@ -384,6 +390,121 @@ class ArretTests(Base):
         enregistre = rec.finish()
         self.assertEqual((enregistre["status"], enregistre["steps"][0]["status"]), ("cancelled", "cancelled"))
         self.assertEqual(enregistre["steps"][0]["children"][0]["status"], "cancelled")
+
+
+class ControleTests(Base):
+    """04.06 : contrôle par schema.check (texte seul) et schema.check_file (sous-workflows ouverts)."""
+
+    def controler(self, nom="p.yaml"):
+        import schema
+        return [(niveau, msg) for niveau, _, msg in schema.check_file(self.dossier / nom)]
+
+    def erreurs_texte(self, etape):
+        import schema
+        return [m for n, _, m in schema.check("name: s\nsteps:\n  - id: a\n    type: workflow\n" + etape) if n == "error"]
+
+    def test_texte_seul(self):
+        self.assertEqual(self.erreurs_texte("    path: x.yaml\n    inputs: {a: 1}\n"), [])
+        self.assertEqual(self.erreurs_texte("    path: x.yaml\n    inputs:\n"), [])
+        self.assertIn("path", self.erreurs_texte("")[0])
+        self.assertIn("nom de fichier", self.erreurs_texte("    path: [x.yaml]\n")[0])
+        self.assertIn("inputs", self.erreurs_texte("    path: x.yaml\n    inputs: texte\n")[0])
+        self.assertIn("{{variable}}", self.erreurs_texte("    path: \"{{today}}.yaml\"\n")[0])
+
+    def test_fichiers_valides(self):
+        self.ecrire({"p.yaml": PARENT, "enfant.yaml": ENFANT})
+        self.assertEqual(self.controler(), [])
+
+    def test_absent_circulaire_profondeur_et_ligne(self):
+        import schema
+        appelant = GardeFousTests.appelant
+        self.ecrire({"p.yaml": appelant("absent.yaml")})
+        self.assertEqual([(n, ligne) for n, ligne, _ in schema.check_file(self.dossier / "p.yaml")], [("error", 5)])
+        self.ecrire({"p.yaml": appelant("b.yaml"), "b.yaml": appelant("p.yaml")})
+        self.assertIn("appel circulaire : p.yaml → b.yaml → p.yaml", self.controler()[0][1])
+        self.ecrire({f"n{i}.yaml": appelant(f"n{i + 1}.yaml") for i in range(4)})
+        self.ecrire({"n4.yaml": ENFANT})
+        self.assertEqual(self.controler("n1.yaml"), [])
+        self.assertIn("profondeur", self.controler("n0.yaml")[0][1])
+
+    def test_erreur_dans_l_enfant(self):
+        self.ecrire({"p.yaml": PARENT, "enfant.yaml": "name: e\nsteps:\n  - id: a\n    type: inconnu\n"})
+        self.assertIn("erreur dans le sous-workflow enfant.yaml, ligne 4", self.controler()[0][1])
+
+    def test_entree_inconnue(self):
+        self.ecrire({"p.yaml": PARENT.replace("nom: ", "nmo: "), "enfant.yaml": ENFANT})
+        (niveau, message), = self.controler()
+        self.assertEqual(niveau, "warn")
+        self.assertIn("« nmo » n'est pas déclarée dans enfant.yaml", message)
+        self.assertIn("« nom »", message)
+
+    def test_agent_de_l_enfant_dans_une_boucle_sans_limite(self):
+        boucle = "name: p\nsteps:\n  - id: a\n    type: workflow\n    path: e.yaml\n    next: a\n"
+        self.ecrire({"p.yaml": boucle, "e.yaml": "name: e\nsteps:\n  - id: x\n    type: agent\n    prompt: y\n"})
+        self.assertIn("max_visits", self.controler()[0][1])
+        self.ecrire({"p.yaml": boucle + "    max_visits: 3\n"})
+        self.assertEqual(self.controler(), [])
+
+    def test_carte_du_portail(self):
+        """Étiquettes et prérequis tiennent compte des sous-workflows ; un fichier absent bloque le lancement."""
+        from portal import Portal
+        portail = Portal(self.dossier, self.dossier / "runs.jsonl", base_dir=self.dossier)
+        self.ecrire({"p.yaml": PARENT, "enfant.yaml": ENFANT.replace("transform\n    expression: \"'ok'\"", "agent\n    prompt: x")})
+        carte = portail.card("p.yaml")
+        self.assertEqual((carte["ready"], carte["tags"]["agent"], len(carte["steps"])), (True, True, 2))
+        os.remove(self.dossier / "enfant.yaml")
+        carte = portail.card("p.yaml")
+        self.assertFalse(carte["ready"])
+        self.assertIn("sous-workflow introuvable : enfant.yaml", carte["missing"][0])
+        # … mais pas l'enregistrement : on peut écrire le parent avant l'enfant
+        self.assertTrue(portail.save_yaml("p.yaml", PARENT)["ok"])
+
+    def test_etape_humaine_de_l_enfant_refusee_par_mcp(self):
+        """Une saisie dans un sous-workflow lirait l'entrée standard du serveur MCP : le lancement est refusé."""
+        mcp_server = charger_mcp_server()
+        self.ecrire({"p.yaml": PARENT, "enfant.yaml": "name: e\nsteps:\n  - id: q\n    type: user_input\n    prompt: Nom ?\n"})
+        mcp_server.WORKFLOWS = self.dossier
+        with self.assertRaisesRegex(mcp_server.ToolError, "human step"):
+            mcp_server.tool_run({"workflow": "p.yaml"})
+        self.assertTrue(mcp_server.tool_check({"workflow": "p.yaml"})["needs_human"])
+
+
+class MeteoTests(unittest.TestCase):
+    """weather-2.yaml, découpé avec weather-ville.yaml, produit les mêmes fichiers que weather.yaml."""
+
+    def fichiers(self, workflow):
+        import io
+        from nodes import REGISTRY
+
+        class Reponse(io.BytesIO):
+            status = 200
+
+        def urlopen(req, timeout):
+            return Reponse(('{"adresse": "%s", "latitude": 1, "longitude": 2, "current_weather": {"temperature": 7.5, '
+                            '"windspeed": 3, "winddirection": 90, "weathercode": 1, "is_day": 1, '
+                            '"time": "2026-12-22T12:00"}}' % req.full_url).encode())
+
+        python = REGISTRY["python"]              # tout sauf l'ouverture du navigateur
+
+        def sans_navigateur(params):
+            return {"output": "", "status": "ok"} if "webbrowser" in str(params.get("code")) else python(params)
+
+        avant = os.getcwd()
+        with tempfile.TemporaryDirectory() as dossier:
+            os.chdir(dossier)
+            try:
+                with mock.patch("nodes.http_node.urlopen", urlopen), mock.patch.dict(REGISTRY, {"python": sans_navigateur}):
+                    r = WorkflowEngine(str(ROOT / "workflows" / workflow)).run()
+                contenu = {p.name: p.read_text(encoding="utf-8") for p in Path("tmp").iterdir()}
+            finally:
+                os.chdir(avant)
+        self.assertEqual(r["status"], "done", r["message"])
+        return contenu
+
+    def test_memes_fichiers(self):
+        attendu, obtenu = self.fichiers("weather.yaml"), self.fichiers("weather-2.yaml")
+        self.assertEqual(len(attendu), 12)       # 10 villes, le script et la page
+        self.assertEqual(obtenu, attendu)
 
 
 if __name__ == "__main__":

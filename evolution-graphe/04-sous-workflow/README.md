@@ -30,7 +30,7 @@ et son `ctx` est lisible par `{{appel.steps.<id>.output}}`.
 | 03 | [Erreur dans l'enfant](03-erreurs-enfant/README.md) | 2 | fait |
 | 04 | [Garde-fous : appels circulaires, profondeur, fichier absent](04-garde-fous/README.md) | 3 | fait |
 | 05 | [Arrêt propagé à l'enfant](05-annulation/README.md) | 1 | fait |
-| 06 | [Validation par schema.py](06-schema/README.md) | 3 | à faire |
+| 06 | [Validation par schema.py](06-schema/README.md) | 3 | fait |
 
 Lancer tous les tests de l'étape :
 

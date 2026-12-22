@@ -41,7 +41,7 @@ To run an existing one, use the CSFlow Workflows skill instead.
 ## Rules
 
 - Never write a workflow that sends data out, contains a secret, or runs a destructive command without a human step.
-- A request the 11 step types cannot express (loop, parallel run, sub-workflow, input asked at run time):
+- A request the step types cannot express (loop, parallel run, input asked at run time):
   say so and propose a workaround (a `python` step that handles the list, several steps in sequence). No new keyword.
 - `shell` and `python` steps bypass CSAgent's command filter: keep them minimal, standard library only, and show
   the user what they do before they run the workflow.

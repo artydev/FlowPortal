@@ -334,6 +334,7 @@ réécrire du code — tout en renvoyant au terminal chaque réflexion et chaque
 | `agent` | Étape de raisonnement confiée à CSAgent | `prompt`, `csagent_url`, `csagent_key`, `timeout`, `auto_confirm`, `output_schema` |
 | `transform` | Expression Python | `expression` |
 | `human_approval` | Pause jusqu'à l'accord ou au refus d'un humain | `message` (avec `on_approve` / `on_reject`) |
+| `workflow` | Exécuter un autre workflow comme une étape | `path`, `inputs` |
 | `log` | Afficher un message | `message`, `level` |
 | `end` | Terminer le workflow | `message` |
 
@@ -388,6 +389,7 @@ Chaque nœud renvoie au moins `output` et `status`. Champs propres à chaque nœ
 | `file_write` | `path` |
 | `agent` | `thoughts` ; `data` (objet JSON vérifié) avec `output_schema` |
 | `transform` | `value` (valeur Python brute) |
+| `workflow` | `steps` (résultats des étapes du sous-workflow) |
 
 Un gabarit peut descendre dans un champ qui contient un dictionnaire ou une liste : on enchaîne les clés et les
 index de liste (à partir de 0) avec des points, comme `{"var": "…"}` dans `next_if`.
@@ -435,6 +437,31 @@ Pour router sur la réponse d'une étape `agent`, ou en réutiliser des champs, 
   sinon comme `true` ou `false`.
 
 Exemple complet : `workflows/demo_classement.yaml`.
+
+### `workflow` : un workflow comme étape
+
+Pour ne pas recopier des étapes communes, placez-les dans leur propre fichier et appelez-le :
+```yaml
+- id: paris
+  type: workflow
+  path: weather-ville.yaml                      # relatif au dossier de ce fichier
+  inputs: {ville: paris, latitude: "48.8566", longitude: "2.3522"}
+- id: suite
+  type: log
+  message: "{{paris.output}} : {{paris.steps.recuperer.status_code}}"
+```
+
+- `inputs` remplace les valeurs du bloc `inputs` du sous-workflow. Il ne voit rien d'autre du parent.
+- `output` est le message de son étape `end` (vide sans étape `end`) ; `steps.<id>` donne le résultat de chacune de
+  ses étapes.
+- Une erreur du sous-workflow met l'étape en erreur (`continue_on_error` s'applique). **Arrêter** l'arrête aussi.
+- Seul `path` part du dossier du fichier appelant. Les chemins de `file_read`, `file_write`… restent relatifs au
+  dossier de travail, dans le sous-workflow comme ailleurs.
+- `{{run_id}}` est propre à chaque workflow : pour écrire dans le même dossier que le parent, passez-le dans `inputs`.
+- `path` ne peut pas contenir de `{{variable}}`. Un appel circulaire, un fichier absent ou plus de 3 niveaux sont refusés ;
+  `--check` les signale avant l'exécution.
+
+Exemple complet : `workflows/weather-2.yaml`, qui appelle dix fois `workflows/weather-ville.yaml`.
 
 ### `skip_if`
 
@@ -501,7 +528,8 @@ workflow/
 │   ├── http_node.py
 │   ├── agent_node.py        ← intégration CSAgent (flux SSE)
 │   ├── log_node.py
-│   └── transform_node.py
+│   ├── transform_node.py
+│   └── workflow_node.py     ← sous-workflows (étape workflow)
 ├── workflows/
 │   ├── copil_projet.yaml    ← DÉMO CHEF DE PROJET : préparation d'un COPIL (en français)
 │   ├── demo_autofix.yaml    ← corrige un script cassé

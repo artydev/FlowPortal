@@ -131,6 +131,14 @@ Demande un texte à l'humain (saisie, interface graphique ou terminal) ; sortie 
 - `csagent_url` : URL de CSAgent pour la dictée (défaut http://localhost:8080)
 - `csagent_key` : clé d'API de CSAgent (défaut demo-secret)
 
+### workflow
+Exécute un autre workflow comme une étape ; sortie : le message de son étape end.
+
+- `path` *(obligatoire)* : fichier du sous-workflow, relatif au dossier du workflow parent (sans {{variable}})
+- `inputs` : valeurs des entrées du sous-workflow : un dictionnaire {nom: valeur}, dont les noms sont déclarés dans son bloc « inputs »
+
+Autre champ produit : `{{id.steps.<étape>.output}}`, le résultat d'une étape du sous-workflow.
+
 ## Variables {{…}}
 
 - `{{today}}` : date du jour (AAAA-MM-JJ)

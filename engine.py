@@ -555,7 +555,7 @@ if __name__ == "__main__":
             sys.exit(1)
         failed = False
         for f in files:
-            issues = schema.check(Path(f).read_text(encoding="utf-8"))
+            issues = schema.check_file(f)
             name = Path(f).name
             if not issues:
                 print(c(GRN, f"  ✓ {name}  aucun problème"))

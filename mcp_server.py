@@ -17,7 +17,7 @@ Garde-fous (volontairement stricts) :
     • un seul workflow à la fois ;
     • un workflow qui contient une étape human_approval ou user_input est REFUSÉ avant de démarrer
       (la validation humaine se fait dans l'interface de CSFlow, jamais par l'agent) ;
-    • le workflow est validé (schema.check) avant l'exécution.
+    • le workflow est validé (schema.check_file) avant l'exécution.
 
 Protocole : JSON-RPC 2.0, un message JSON par ligne sur stdin/stdout.
 stdout ne porte QUE le protocole : tout le reste (journal du moteur) va sur stderr.
@@ -204,17 +204,18 @@ def _inspect(path: Path) -> dict:
     try:
         wf = yaml.safe_load(text) or {}
         steps = [s for s in (wf.get("steps") or []) if isinstance(s, dict)]
+        everything = schema.etapes_incluses(wf, path.parent)          # sous-workflows compris
         info.update(name=wf.get("name", path.stem), description=_clip(str(wf.get("description", "")).strip(), 200),
                     steps=len(steps),
-                    needs_human=any(s.get("type") in ("human_approval", "user_input") for s in steps),
-                    uses_agent=any(s.get("type") == "agent" for s in steps))
+                    needs_human=any(s.get("type") in ("human_approval", "user_input") for s in everything),
+                    uses_agent=any(s.get("type") == "agent" for s in everything))
     except Exception as exc:                            # noqa: BLE001
         info["invalid_yaml"] = _clip(exc, 200)
     return info, text
 
 
-def _issues(text: str) -> list:
-    return [{"level": lv, "line": ln, "message": _clip(msg, 300)} for lv, ln, msg in schema.check(text)]
+def _issues(path: Path) -> list:
+    return [{"level": lv, "line": ln, "message": _clip(msg, 300)} for lv, ln, msg in schema.check_file(path)]
 
 
 def _wait_seconds(args: dict) -> float:
@@ -237,8 +238,8 @@ def tool_list(args: dict):
 
 def tool_check(args: dict):
     path = _resolve(args.get("workflow"))
-    info, text = _inspect(path)
-    issues = _issues(text)
+    info, _ = _inspect(path)
+    issues = _issues(path)
     errors = sum(1 for i in issues if i["level"] == "error")
     return {"workflow": path.name, "ok": errors == 0, "errors": errors,
             "warnings": len(issues) - errors, "needs_human": info["needs_human"],
@@ -248,11 +249,11 @@ def tool_check(args: dict):
 def tool_run(args: dict):
     global _ACTIVE
     path = _resolve(args.get("workflow"))
-    info, text = _inspect(path)
+    info, _ = _inspect(path)
     if info["needs_human"]:
         raise ToolError(f"'{path.name}' contains a human step (approval or text input): it is not run over MCP. "
                         "Tell the user to run it from the CSFlow interface.")
-    issues = _issues(text)
+    issues = _issues(path)
     if any(i["level"] == "error" for i in issues):
         return {"started": False, "reason": "validation errors", "issues": issues}
 

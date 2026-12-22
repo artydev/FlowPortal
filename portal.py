@@ -524,7 +524,9 @@ class Portal:
                 "cycles": schema.cycles([{"id": sid} for sid in nodes], edges)}
 
     def check_yaml(self, text: str) -> dict:
-        issues = _issues(schema.check(str(text))) + _output_warnings(str(text))
+        # un sous-workflow absent ou en erreur n'empêche pas d'enregistrer celui-ci : il bloquera son lancement (_card)
+        children = [("warn", line, msg) for _, line, msg in schema.check_sous_workflows(str(text), self.dir)]
+        issues = _issues(schema.check(str(text)) + children) + _output_warnings(str(text))
         issues.sort(key=lambda i: (i.get("line") or 0))
         return {"ok": not any(i["level"] == "error" for i in issues), "issues": issues}
 
@@ -746,9 +748,12 @@ class Portal:
             base["missing"] = ["Workflow illisible : " + base["error"]]
             return base
         steps = [s for s in (wf.get("steps") or []) if isinstance(s, dict)]
-        types = [str(s.get("type", "")) for s in steps]
         inputs = wf.get("inputs") if isinstance(wf.get("inputs"), dict) else {}
-        reqs, missing = self.requirements(steps)
+        everything = schema.etapes_incluses(wf, path.parent)       # étapes des sous-workflows comprises
+        types = [str(s.get("type", "")) for s in everything]
+        reqs, missing = self.requirements(everything)
+        missing += [msg[:1].upper() + msg[1:] + "." for level, _, msg in
+                    schema.check_sous_workflows(text, path.parent, path) if level == "error"]
         base.update({
             "name": str(wf.get("name") or path.stem), "title": title_of(wf.get("name") or path.stem),
             "summary": summary_of(wf.get("description")), "description": str(wf.get("description") or "").strip(),

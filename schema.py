@@ -6,6 +6,7 @@ Les mots-clés propres à chaque type d'étape sont déclarés dans le décorate
 les mots-clés communs aux étapes et le type `end` (géré par le moteur), puis offre :
 
     check(texte_yaml)       → liste de (niveau, ligne, message) : erreurs et avertissements
+    check_file(chemin)      → la même chose, en ouvrant aussi les sous-workflows (étapes `workflow`)
     describe(markdown)      → l'aide listant tous les types et leurs paramètres
     json_schema()           → un schéma JSON (autocomplétion et erreurs dans VS Code)
 
@@ -17,12 +18,14 @@ En ligne de commande (depuis workflow\\) :
 
 import difflib
 import re
+from pathlib import Path
 
 import yaml
 
 import jsonlogic
 import sortie_structuree
 from nodes import PARAMS, REGISTRY, SUMMARIES
+from nodes.workflow_node import chemin_enfant, refus
 
 # ── mots-clés du fichier ──────────────────────────────────────────────────────
 TOP_KEYS = {
@@ -81,6 +84,7 @@ _JSON_TYPES = {
     "max_chars":         ["integer", "string"],
     "max_visits":        "integer",
     "output_schema":     "object",
+    "inputs":            "object",
 }
 
 _VAR_RE = re.compile(r"\{\{(.+?)\}\}")      # même motif que le moteur
@@ -309,6 +313,16 @@ def check(text: str) -> list:
         if "output_schema" in params and "output_schema" in step:
             for level, msg in sortie_structuree.verifier_schema(step["output_schema"]):
                 add(level, sp.get("output_schema", start), f"{label} : {msg}")
+        if stype == "workflow":
+            if "path" in step and not (isinstance(step["path"], str) and step["path"].strip()):
+                add("error", sp.get("path", start), f"{label} : « path » doit être un nom de fichier (texte)")
+            if "{{" in str(step.get("path", "")):
+                add("error", sp.get("path", start),
+                    f"{label} : « path » d'un sous-workflow ne peut pas contenir de {{{{variable}}}} : le fichier appelé "
+                    f"doit être connu avant l'exécution (utilisez next_if pour choisir entre plusieurs étapes)")
+            if not isinstance(step.get("inputs"), (dict, type(None))):
+                add("error", sp.get("inputs", start),
+                    f"{label} : « inputs » doit être un dictionnaire {{nom: valeur}}")
         nif = step.get("next_if")
         if nif is not None:
             if not isinstance(nif, list):
@@ -350,6 +364,113 @@ def check(text: str) -> list:
 
     issues.sort(key=lambda x: (x[1] is None, x[1] or 0))
     return issues
+
+
+# ── sous-workflows (étapes `workflow`) ────────────────────────────────────────
+def _lire_workflow(chemin: Path) -> tuple:
+    """(texte, workflow) d'un fichier ; (None, {}) s'il est illisible ou n'est pas un workflow."""
+    try:
+        text = chemin.read_text(encoding="utf-8")
+        wf = yaml.safe_load(text)
+    except (OSError, ValueError, yaml.YAMLError):
+        return None, {}
+    return (text, wf) if isinstance(wf, dict) and isinstance(wf.get("steps"), list) else (None, {})
+
+
+def _appels(wf: dict) -> list:
+    """[(position, étape)] des étapes `workflow` dont le fichier est connu (check() signale les autres)."""
+    steps = wf.get("steps")
+    return [(i, s) for i, s in enumerate(steps if isinstance(steps, list) else [])
+            if isinstance(s, dict) and s.get("type") == "workflow"
+            and isinstance(s.get("path"), str) and s["path"].strip() and "{{" not in s["path"]]
+
+
+def etapes_incluses(wf: dict, dossier) -> list:
+    """Étapes d'un workflow et de tous les sous-workflows qu'il peut appeler. dossier : celui du workflow.
+    Un fichier appelé plusieurs fois n'est compté qu'une fois ; un fichier absent ou illisible est ignoré."""
+    out, vus, pile = [], set(), [(wf, Path(dossier))]
+    while pile:
+        courant, base = pile.pop(0)
+        steps = courant.get("steps")
+        out += [s for s in (steps if isinstance(steps, list) else []) if isinstance(s, dict)]
+        for _, step in _appels(courant):
+            chemin = chemin_enfant(step["path"], base)
+            if chemin not in vus:
+                vus.add(chemin)
+                pile.append((_lire_workflow(chemin)[1], chemin.parent))
+    return out
+
+
+def _probleme(chemin: Path, pile: tuple, connus: dict) -> str | None:
+    """Première raison pour laquelle le sous-workflow `chemin`, appelé depuis `pile`, échouerait à coup sûr."""
+    if (chemin, pile) not in connus:
+        connus[chemin, pile] = _chercher_probleme(chemin, pile, connus)
+    return connus[chemin, pile]
+
+
+def _chercher_probleme(chemin: Path, pile: tuple, connus: dict) -> str | None:
+    raison = refus(chemin, pile)
+    if raison:
+        return raison
+    text, wf = _lire_workflow(chemin)
+    if text is None:
+        return f"sous-workflow illisible : {chemin.name}"
+    for level, line, msg in check(text):
+        if level == "error":
+            return f"erreur dans le sous-workflow {chemin.name}{f', ligne {line}' if line else ''} : {msg}"
+    for _, step in _appels(wf):
+        raison = _probleme(chemin_enfant(step["path"], chemin.parent), (*pile, chemin), connus)
+        if raison:
+            return raison
+    return None
+
+
+def check_sous_workflows(text: str, dossier, fichier=None) -> list:
+    """Contrôle les sous-workflows appelés par un workflow, en ouvrant leurs fichiers. Même résultat que check().
+
+    dossier : dossier du workflow ; fichier : son chemin s'il est connu (pour repérer qu'il s'appelle lui-même).
+    Erreurs : fichier absent ou illisible, appel circulaire, trop de niveaux, erreur dans un sous-workflow.
+    Avertissements : entrée inconnue du sous-workflow, sous-workflow avec agent dans une boucle sans limite."""
+    try:
+        wf = yaml.safe_load(text)
+        pos = _positions(yaml.compose(text))["steps"]
+    except yaml.YAMLError:
+        return []                                 # déjà signalé par check()
+    if not isinstance(wf, dict):
+        return []
+    dossier = Path(dossier)
+    # sans chemin connu, un nom fictif tient la place du workflow principal dans la pile (compte des niveaux)
+    pile = (Path(fichier).resolve() if fichier else dossier.resolve() / "(ce workflow)",)
+    issues, connus = [], {}
+    appels = _appels(wf)
+    sans_limite = {sid for boucle in cycles_sans_limite(wf["steps"]) for sid in boucle} if appels else set()
+    for i, step in appels:
+        label = f"étape « {step.get('id') or f'n°{i + 1}'} »"
+        chemin = chemin_enfant(step["path"], dossier)
+        raison = _probleme(chemin, pile, connus)
+        if raison:
+            issues.append(("error", pos[i].get("path"), f"{label} : {raison}"))
+            continue
+        enfant = _lire_workflow(chemin)[1]
+        entrees = enfant.get("inputs") or {}
+        for nom in step.get("inputs") if isinstance(step.get("inputs"), dict) else ():
+            if nom not in entrees:
+                issues.append(("warn", pos[i].get("inputs"),
+                               f"{label} : l'entrée « {nom} » n'est pas déclarée dans {chemin.name}, elle sera ignorée"
+                               f"{_suggest(nom, entrees)}"))
+        if step.get("id") in sans_limite and "max_visits" not in step and \
+                any(s.get("type") == "agent" for s in etapes_incluses(enfant, chemin.parent)):
+            issues.append(("warn", pos[i].get("_start"),
+                           f"{label} : {chemin.name} appelle CSAgent et cette étape est dans un cycle sans limite ; "
+                           f"ajoutez « max_visits »"))
+    return issues
+
+
+def check_file(path) -> list:
+    """check() sur un fichier, sous-workflows compris."""
+    path = Path(path)
+    text = path.read_text(encoding="utf-8")
+    return sorted(check(text) + check_sous_workflows(text, path.parent, path), key=lambda x: (x[1] is None, x[1] or 0))
 
 
 def format_issues(name: str, issues: list) -> str:

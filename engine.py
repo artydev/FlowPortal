@@ -30,6 +30,7 @@ except ImportError:
 
 from nodes import REGISTRY
 import schema
+import etat
 import jsonlogic
 import sandbox
 import safe_expr
@@ -123,6 +124,17 @@ def resolve_all(obj, ctx: dict):
     return obj
 
 
+def resolve_value(obj, ctx: dict):
+    """Comme `resolve_all`, mais un texte fait d'un seul {{gabarit}} garde le type de sa valeur : la liste
+    {{analyse.data.tags}} reste une liste, un code retour reste un nombre (valeurs de `set:`)."""
+    if isinstance(obj, str):
+        seul = _VAR_RE.fullmatch(obj)
+        return _raw_value(seul.group(1).strip(), ctx) if seul and "}}" not in seul.group(1) else resolve(obj, ctx)
+    if isinstance(obj, dict): return {k: resolve_value(v, ctx) for k, v in obj.items()}
+    if isinstance(obj, list): return [resolve_value(item, ctx) for item in obj]
+    return obj
+
+
 def eval_logic(rule, ctx: dict, on_error=None) -> bool:
     """Règle JsonLogic évaluée sur le contexte ({"var": "etape.output"}). Erreur = faux
     (signalée à on_error(exc) si fourni)."""
@@ -148,7 +160,7 @@ def eval_expr(expr: str, ctx: dict) -> bool:
 # Keys stripped from step dict before passing params to a node handler.
 _RESERVED = {
     "id", "type", "skip_if", "skip_if_logic", "next_if", "continue_on_error", "description",
-    "next", "on_approve", "on_reject", "max_visits", "on_max_visits",
+    "next", "on_approve", "on_reject", "max_visits", "on_max_visits", "set",
 }
 
 
@@ -213,6 +225,10 @@ class WorkflowEngine:
                 v = inputs[k]
             self.ctx[k] = {"output": str(v), "value": v}
 
+        # Variables d'état (bloc `state:`), lisibles par {{state.nom}} et {"var": "state.nom"}
+        if self.wf.get("state"):
+            self.ctx["state"] = etat.valeurs_initiales(self.wf["state"])
+
     @property
     def pile(self) -> tuple:
         """Fichiers ouverts, du workflow principal à celui-ci (appels circulaires et profondeur)."""
@@ -259,6 +275,50 @@ class WorkflowEngine:
         """Range le résultat d'une étape dans ctx, avec son nombre de passages (`visits`)."""
         result["visits"] = self.visits[sid]
         self.ctx[sid] = result
+
+    def _apply_set(self, step: dict) -> str | None:
+        """Applique le bloc `set:` d'une étape terminée. Renvoie la raison de l'échec, sinon None.
+
+        Toutes les valeurs sont calculées sur l'état d'avant l'étape, puis rangées ensemble : l'ordre des lignes de
+        `set:` ne compte pas, et un échec ne laisse aucune variable modifiée."""
+        if not step.get("set"):
+            return None
+        nouveau = dict(self.ctx["state"])
+        for nom, valeur in step["set"].items():
+            try:
+                nouveau[nom] = etat.fusionner(nouveau[nom], self._valeur_set(nom, valeur), self.wf["state"][nom])
+            except ValueError as exc:
+                return f"set, variable « {nom} » : {exc}"
+        self.ctx["state"] = nouveau
+        for nom in step["set"]:
+            print(c(DIM, f"  state.{nom} = {etat.apercu(nouveau[nom])}"))
+        return None
+
+    def _valeur_set(self, nom: str, valeur):
+        """Valeur d'une ligne de `set:` : règle JsonLogic évaluée sur ctx, sinon gabarits résolus."""
+        if not jsonlogic.est_regle(valeur):
+            return resolve_value(valeur, self.ctx)
+        try:
+            resultat = jsonlogic.apply(valeur, self.ctx)
+        except Exception as exc:
+            raise ValueError(f"règle JsonLogic {etat.apercu(valeur)} impossible à évaluer ({exc})") from None
+        # « and », « or » et « var » rendent une valeur quelconque : une variable booléenne en garde le vrai ou le faux.
+        # Un texte est converti plus tard : la sortie "False" d'une étape doit donner faux, pas « texte non vide ».
+        if self.wf["state"][nom]["type"] == "boolean" and not isinstance(resultat, str):
+            return bool(resultat)
+        return resultat
+
+    def _set_echoue(self, step: dict, sid: str, probleme: str, duree: float = 0) -> bool:
+        """Signale un `set:` impossible. True si le workflow continue (continue_on_error, variables inchangées)."""
+        if step.get("continue_on_error"):
+            print(c(YLW, f"  ⚠  {probleme} (variables inchangées)"))
+            self._emit({"type": "workflow_warning", "message": f"étape « {sid} » : {probleme} (variables inchangées)"})
+            return True
+        print(c(RED, f"  ✗  {probleme}"))
+        self.ctx[sid]["status"] = "error"
+        self._emit({"type": "step_error", "step_id": sid, "output": probleme, "duration": duree, "returncode": None})
+        self._abort()
+        return False
 
     # ── graph helpers ─────────────────────────────────────────────────────────
     def _build_index(self, steps: list) -> dict:
@@ -439,6 +499,9 @@ class WorkflowEngine:
                 if msg:
                     print(c(GRN, f"  {msg}"))
                 self._store(sid, {"output": msg, "status": "ok"})
+                probleme = self._apply_set(step)
+                if probleme and not self._set_echoue(step, sid, probleme):
+                    return self._result("error", probleme, sid)
                 self._emit({"type": "step_done", "step_id": sid, "output": msg})
                 rule()
                 print(c(BOLD, c(GRN, "\n  ✅  Workflow complete.\n")))
@@ -488,6 +551,12 @@ class WorkflowEngine:
 
             if self._stopped():                  # arrêt demandé pendant l'étape
                 return self._cancelled(sid)
+
+            # ── set : variables d'état, sauf si l'étape a échoué et arrête le workflow ──
+            if result.get("status") != "error" or step.get("continue_on_error"):
+                probleme = self._apply_set(step)
+                if probleme and not self._set_echoue(step, sid, probleme, dur):
+                    return self._result("error", probleme, sid)
 
             # ── print & emit outcome ───────────────────────────────────────
             if result.get("status") == "error":

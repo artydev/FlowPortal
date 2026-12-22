@@ -70,6 +70,7 @@ steps:                  # OBLIGATOIRE : liste non vide
 | `name` | non | nom affiché dans l'interface |
 | `description` | non | description du workflow |
 | `inputs` | non | dictionnaire `nom: valeur` ; lisible partout via `{{nom}}` (valeurs converties en texte). **Les valeurs sont fixées dans le fichier** : l'interface ne demande pas de saisie. |
+| `state` | non | variables d'état, qui gardent leur valeur d'un passage de boucle à l'autre (voir 3.4) |
 | `steps` | **oui** | liste d'étapes (au moins une) |
 
 Toute autre clé de premier niveau est signalée comme avertissement (probable faute de frappe).
@@ -86,6 +87,7 @@ Toute autre clé de premier niveau est signalée comme avertissement (probable f
 | `next` | non | id de l'étape suivante (défaut : l'étape suivante dans la liste) |
 | `max_visits` | non | nombre maximal de passages sur l'étape (entier ≥ 1) ; **à mettre sur toute étape `agent` d'une boucle** (voir 3.2) |
 | `on_max_visits` | non | étape où aller au passage de trop ; sans elle, le workflow s'arrête en erreur |
+| `set` | non | variables d'état à mettre à jour après l'étape : `{nom: valeur}` (voir 3.4) |
 | `on_approve` | non | `human_approval` seulement : étape suivante si **approuvé** |
 | `on_reject` | non | `human_approval` seulement : étape suivante si **rejeté** |
 
@@ -100,16 +102,18 @@ Pseudocode fidèle :
 ```
 validation (schema.check) → s'il y a une ERREUR : le workflow n'est pas exécuté
 ctx = { nom_input: {"output": str(valeur)} pour chaque input }
+ctx["state"] = valeurs de départ des variables d'état, s'il y a un bloc state
 courant = id de la première étape
 tant que courant :
     si max_visits passages déjà faits : aller à on_max_visits s'il existe, sinon ARRÊT en erreur
     visits[id] += 1       (rangé dans ctx[id].visits)
     si skip_if vrai : ctx[id] = {output:"", status:"skipped"} ; passer à l'étape suivante (règle 3.2)
     si type == end  : afficher message ; FIN du workflow
-    params = toutes les clés de l'étape (sauf id,type,skip_if,continue_on_error,description,next,on_approve,on_reject,max_visits,on_max_visits)
+    params = toutes les clés de l'étape (sauf id,type,skip_if,continue_on_error,description,next,on_approve,on_reject,max_visits,on_max_visits,set)
              avec {{variables}} substituées dans TOUTES les chaînes (y compris dans listes/dictionnaires)
     résultat = handler(params)  ; ctx[id] = résultat
     si résultat.status == "error" et pas continue_on_error : ABANDON ("Workflow aborted")
+    appliquer set:        (ctx["state"], règle 3.4)
     courant = étape suivante (règle 3.2)
 fin de liste atteinte sans `end` → "Workflow complete" (fin normale)
 ```
@@ -125,6 +129,7 @@ Faite **avant** l'exécution de l'étape, dans toutes les valeurs texte de l'ét
 | `{{run_id}}` | identifiant unique de l'exécution `AAAA-MM-JJ_HH-MM-SS` — stable pour toute la durée du run, utilisable dans des chemins de fichiers pour **isoler les sorties** de chaque exécution (ex. `output/{{run_id}}/rapport.csv`) |
 | `{{env.NOM}}` | variable d'environnement `NOM` |
 | `{{nom}}` | input déclaré dans `inputs` |
+| `{{state.nom}}` | variable d'état déclarée dans `state` (voir 3.4) |
 | `{{id}}` | = `{{id.output}}` |
 | `{{id.champ}}` | champ du résultat de l'étape `id` (voir « champs produits », section 5) |
 | `{{id.champ.cle.0}}` | chemin imbriqué : descend dans un dictionnaire (clé) ou une liste (index à partir de 0), ex. `{{analyse.value.tags.0}}` |
@@ -154,6 +159,30 @@ Cas particuliers :
 - `status: error` renvoyé par un type → **abandon**, sauf `continue_on_error: true`. L'étape en erreur est quand même enregistrée (`{{id.output}}` contient le message, `{{id.returncode}}` le code si pertinent).
 - Avec `continue_on_error: true`, enchaîne un `skip_if` ou une branche qui exploite `{{id.returncode}}` / `{{id.status}}`.
 - Erreurs de **validation** (`schema.check`) : bloquent l'exécution. Avertissements : n'empêchent rien.
+
+### 3.4 Variables d'état (`state` et `set`)
+
+Le résultat d'une étape est **remplacé** à chaque passage d'une boucle. Pour accumuler (historique d'erreurs, total) ou retenir une décision, déclare une variable :
+```yaml
+state:
+  erreurs: {type: list, reduce: append}
+  corrige: {type: boolean, default: false}
+steps:
+  - id: tester
+    type: python
+    script: tmp/test.py
+    continue_on_error: true
+    set:
+      erreurs: "{{tester.output}}"
+      corrige: {"==": [{"var": "tester.returncode"}, 0]}
+```
+- `type` (obligatoire) : `string`, `integer`, `number`, `boolean`, `list`, `dict`. `reduce` : `replace` (défaut), `append` (`list`, ajoute **un** élément), `add` (`integer`, `number`), `merge` (`dict`).
+- Valeur de `set` : texte avec `{{gabarits}}`, valeur YAML, ou règle JsonLogic (dictionnaire dont la seule clé est un opérateur). **Pas de `{{…}}` dans une règle** : utilise `{"var": "etape.output"}`.
+- Lecture : `{{state.erreurs}}` (JSON pour une liste), `{"var": "state.corrige"}` dans `next_if` et `skip_if_logic`.
+- `set` s'applique après l'étape. Il est ignoré si l'étape est sautée, ou en erreur sans `continue_on_error`.
+- Une valeur qui ne peut pas être convertie dans le type déclaré met l'étape en erreur (`"abc"` pour un `integer`).
+- Une variable non déclarée est une **erreur**. Aucune étape ni entrée ne peut alors s'appeler `state`.
+- `state` ne borne pas une boucle : garde `max_visits`.
 
 ---
 
@@ -508,7 +537,7 @@ Depuis le dossier de l'application (`workflow\`) :
 | `python engine.py workflows\mon.yaml` | exécute en terminal |
 | `python app.py` ou `FlowPortal.exe` | lance l'interface |
 
-Ce que la validation détecte : YAML invalide, `steps` vide/absent, étape non-dictionnaire, `id` manquant (avertissement) ou en double (erreur), `type` manquant/inconnu (erreur + suggestion), clé inconnue (avertissement + suggestion), paramètre **obligatoire** manquant (erreur), `next`/`on_approve`/`on_reject`/`on_max_visits` visant une étape inexistante (erreur + suggestion), `max_visits` qui n'est pas un entier ≥ 1 (erreur), étape `agent` dans une boucle sans limite (avertissement), `output_schema` mal écrit (erreur), sous-workflow absent, circulaire, trop profond ou en erreur (erreur), entrée inconnue d'un sous-workflow (avertissement), branche `human_approval` sans cible (avertissement), variable `{{x}}` ne correspondant à aucune étape ni entrée (avertissement).
+Ce que la validation détecte : YAML invalide, `steps` vide/absent, étape non-dictionnaire, `id` manquant (avertissement) ou en double (erreur), `type` manquant/inconnu (erreur + suggestion), clé inconnue (avertissement + suggestion), paramètre **obligatoire** manquant (erreur), `next`/`on_approve`/`on_reject`/`on_max_visits` visant une étape inexistante (erreur + suggestion), `max_visits` qui n'est pas un entier ≥ 1 (erreur), étape `agent` dans une boucle sans limite (avertissement), `output_schema` mal écrit (erreur), sous-workflow absent, circulaire, trop profond ou en erreur (erreur), entrée inconnue d'un sous-workflow (avertissement), variable d'état mal déclarée ou `set` vers une variable non déclarée (erreur), lecture d'une variable d'état non déclarée (avertissement), branche `human_approval` sans cible (avertissement), variable `{{x}}` ne correspondant à aucune étape ni entrée (avertissement).
 
 **Ce qu'elle ne détecte pas** : une étape référencée **avant** d'exister dans l'ordre d'exécution, un `skip_if` mal formé, un chemin faux, un prompt trop long, des accolades littérales. Ces points relèvent de ta relecture.
 

@@ -411,6 +411,15 @@ def portal_read(filename: str) -> dict:
 
 
 @eel.expose
+def portal_graph(filename: str) -> dict:
+    """Étapes, liens et boucles d'un workflow, pour l'onglet « Graphe »."""
+    try:
+        return {"ok": True, **PORTAL.graph(filename)}
+    except _portal.PortalError as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@eel.expose
 def portal_check(text: str) -> dict:
     return PORTAL.check_yaml(text)
 

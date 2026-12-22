@@ -55,7 +55,7 @@ flowchart LR
 | 00 | [Socle commun](00-socle/README.md) | prérequis | Phase 0 | — | 3/3 | 12 | fait |
 | 01 | [Limite de passages par étape (max_visits)](01-max-visits/README.md) | P1 | Phase 1 | 00 | 5/5 | 15 | fait |
 | 02 | [Sortie structurée de l'étape agent (output_schema)](02-sortie-structuree/README.md) | P2 | Phase 1 | 00 | 6/6 | 22 | fait |
-| 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 4/5 | 12 | en cours |
+| 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 5/5 | 12 | fait |
 | 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 0/6 | 13 | à faire |
 | 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 0/6 | 15 | à faire |
 | 06 | [Étape route : le LLM choisit parmi des branches déclarées](06-etape-route/README.md) | P8 | Phase 2 | 02, 03 | 0/5 | 10 | à faire |
@@ -123,7 +123,7 @@ Rendre le graphe visible : un onglet **Graphe** dans le panneau d'un workflow, g
 - [x] [03.02 Cycles et limites](03-vue-graphe/02-cycles/README.md) · 3 tests
 - [x] [03.03 next_if transmis au démarrage](03-vue-graphe/03-evenement-demarrage/README.md) · 1 tests
 - [x] [03.04 Chemin parcouru enregistré dans l'historique](03-vue-graphe/04-chemin-parcouru/README.md) · 1 tests
-- [ ] [03.05 Onglet Graphe dans ui/portal.html](03-vue-graphe/05-rendu-ui/README.md) · 2 tests + manuel
+- [x] [03.05 Onglet Graphe dans ui/portal.html](03-vue-graphe/05-rendu-ui/README.md) · 2 tests + manuel
 
 ### 04 · Étape workflow : un workflow comme sous-graphe (P3)
 
@@ -202,7 +202,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | D2 | Étape agent dans un cycle sans `max_visits` : avertissement ou erreur de `--check` ? | 01.05 | avertissement (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
 | D3 | Validation JSON maison ou dépendance `jsonschema` (compilation Nuitka) ? | 02.01 | validation maison (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
 | D4 | Nombre de relances d'une sortie structurée invalide (proposition : 1) | 02.05 | 1, constante `MAX_RELANCES` (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
-| D5 | Rendu de la vue graphe : SVG écrit à la main ou bibliothèque embarquée hors ligne ? | 03.05 | | |
+| D5 | Rendu de la vue graphe : SVG écrit à la main ou bibliothèque embarquée hors ligne ? | 03.05 | SVG écrit à la main, disposition isolée dans `ui/graph-layout.js` pour pouvoir passer à dagre (validé par Artydev) | 2026-12-22 |
 | D6 | Profondeur maximale des sous-workflows (proposition : 3) | 04.04 | | |
 | D7 | Types d'étapes non rejouables lors d'une reprise | 07.06 | | |
 | D8 | Nombre de sauvegardes gardées (proposition : 50) | 07.08 | | |
@@ -234,6 +234,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 03.02 | `Portal.graph()` liste les boucles (`cycles`) et porte `max_visits` sur chaque nœud. 2 tests ajoutés (462 verts). | Claude |
 | 2026-12-22 | 03.03 | `workflow_start` transmet `next_if`. L'interface classique, qui lit ses étapes par `load_workflow`, le reçoit aussi et dessine les branches. 2 tests ajoutés (464 verts). | Claude |
 | 2026-12-22 | 03.04 | Chaque lancement enregistré porte `path`, les ids des étapes dans l'ordre de démarrage, limité à 500. 2 tests ajoutés (466 verts). | Claude |
+| 2026-12-22 | 03.05 | Onglet **Graphe** dans le panneau (suivi en direct) et dans le résultat d'un lancement (chemin parcouru), en SVG écrit à la main (D5). Disposition isolée dans `ui/graph-layout.js`. 3 tests Python (469 verts) et 11 tests JavaScript ajoutés (35 verts). | Claude |
 
 ## Contenu du dossier
 

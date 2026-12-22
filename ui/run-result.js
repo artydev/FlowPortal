@@ -1,6 +1,6 @@
 "use strict";
 /**
- * Écran de résultat d'un lancement : onglets Étapes, Fichiers, Journal, Entrées.
+ * Écran de résultat d'un lancement : onglets Étapes, Graphe, Fichiers, Journal, Entrées.
  */
 /* ── résultat d'un lancement ───────────────────────────────────────── */
 // Écran de résultat : `shownRun` = lancement affiché, `runDetailTab` = onglet actif, `selectedFileIndex` = index du fichier sélectionné.
@@ -31,11 +31,12 @@ async function openRunResult(runId) {
   if (!$("#run-result-dialog").open) $("#run-result-dialog").showModal();
   renderRunTabs();
 }
-/** Dessine la barre d'onglets (Étapes, Fichiers, Journal, Entrées) puis le contenu. */
+/** Dessine la barre d'onglets (Étapes, Graphe, Fichiers, Journal, Entrées) puis le contenu. */
 function renderRunTabs() {
   const run = shownRun,
     tabDefs = [
       ["steps", "Étapes"],
+      ["graph", "Graphe"],
       ["files", `Fichiers (${run.files.length})`],
       ["log", "Journal"],
       ["in", "Entrées"],
@@ -100,6 +101,11 @@ async function renderRunTabContent() {
       `,
     );
     container.innerHTML = html`${failureHtml}${warningsHtml}${stepsHtml}`;
+  }
+  if (runDetailTab == "graph") {
+    container.innerHTML = html`<p style="color:var(--mute)">Chargement…</p>`;
+    await renderRunGraph(container, run);
+    return;
   }
   if (runDetailTab == "files") {
     if (!run.files.length) {

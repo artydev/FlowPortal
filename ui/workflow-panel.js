@@ -76,19 +76,24 @@ async function openWorkflowPanel(filename, launchNow) {
     <div id="panel-yaml-section" hidden></div>
     <div id="live-run-gate"></div>
     <div id="live-run-output"></div>
-    <ol class="step-list" id="step-list">${workflow.steps.map(
+    <div id="panel-tabs"></div>
+    <div id="panel-etapes" role="tabpanel" aria-labelledby="tab-etapes"><ol class="step-list" id="step-list">${workflow.steps.map(
       (step, i) => html`
           <li id="step-${i}">
             <span class="step-icon">·</span>
             <span>${step.label}<small>${step.id} · ${STEP_TYPE_LABELS[step.type] || step.type}</small></span>
           </li>
         `,
-    )}</ol>
+    )}</ol></div>
+    <div id="panel-graphe" role="tabpanel" aria-labelledby="tab-graphe" hidden></div>
     <div>
       <h3 style="font-size:16px;margin:0 0 8px">Derniers lancements</h3>
       <div id="run-history"></div>
     </div>
   `;
+  $("#panel-tabs").replaceWith($("#panel-tabs-template").content.cloneNode(true));
+  $("#tab-etapes").onclick = () => selectPanelTab("etapes");
+  $("#tab-graphe").onclick = () => selectPanelTab("graphe");
   renderRunHistory();
   const panelDialog = $("#workflow-panel-dialog");
   if (!panelDialog.open) panelDialog.showModal();
@@ -109,6 +114,7 @@ async function openWorkflowPanel(filename, launchNow) {
   syncLaunchButton();
   if (appState.liveRun && appState.liveRun.filename == filename)
     renderLiveRun();
+  selectPanelTab(panelTab);
   if (launchNow) launchWorkflow();
 }
 /** Active/désactive « Lancer » : impossible si prérequis manquants ou si un lancement est déjà en cours. */
@@ -209,6 +215,7 @@ function renderLiveRun() {
         stop: "■",
       }[stepState] || "·";
   });
+  updateGraphStates($("#panel-graphe"), liveRun.stepStates);
   $("#launch-button").disabled =
     !!liveRun.running || appState.busy || !appState.currentWorkflow.ready;
   $("#launch-button").textContent = liveRun.running ? "En cours…" : "Relancer";

@@ -24,7 +24,8 @@ Default connection settings can be overridden per-step:
 Sortie structurée
 ─────────────────
 Avec `output_schema`, la réponse doit être un objet JSON conforme (voir sortie_structuree.py) ; il est rangé
-dans `data` : {{id.data.champ}}, ou {"var": "id.data.champ"} dans next_if.
+dans `data` : {{id.data.champ}}, ou {"var": "id.data.champ"} dans next_if. Une réponse non conforme est
+redemandée une fois, avec les erreurs ; un second échec met l'étape en erreur.
 """
 
 import http.client
@@ -63,6 +64,7 @@ def current_url() -> str:
 def current_key() -> str:
     return _settings["key"]
 
+MAX_RELANCES = 1           # output_schema : nouvelles demandes après une réponse non conforme (borne le coût)
 IDLE_NOTICE_EVERY = 15     # seconds of silence before a "still waiting" notice
 
 # ── ANSI colours (re-declared locally so this module is self-contained) ───────
@@ -224,13 +226,25 @@ def agent(params: dict) -> dict:
         return _echange(params, prompt)
 
     schema = {"type": "object", **schema}
-    result = _echange(params, sortie_structuree.consigne(prompt, schema))
-    if result["status"] != "ok":                     # CSAgent injoignable, arrêt demandé… : rien à vérifier
-        return result
-    data, erreurs = _lire_reponse(result["output"], schema)
-    if erreurs:
-        return {**result, "output": _non_conforme(erreurs, result["output"]), "status": "error"}
-    return {**result, "data": data}
+    cancel, emit = params.get("_cancel"), params.get("_callback")
+    thoughts, erreurs = [], []
+    for essai in range(1 + MAX_RELANCES):
+        if essai:
+            if cancel is not None and cancel.is_set():
+                return {"output": "Arrêté par l'utilisateur", "status": "error"}
+            msg = "réponse non conforme à output_schema, CSAgent est relancé : " + " ; ".join(erreurs)
+            if emit:
+                emit({"type": "agent_warning", "data": msg})
+            else:
+                print(f"  {_YLW}⚠  {msg}{_RST}")
+        result = _echange(params, sortie_structuree.consigne(prompt, schema, erreurs))
+        if result["status"] != "ok":                 # CSAgent injoignable, arrêt demandé… : rien à vérifier
+            return result
+        thoughts.append(result["thoughts"])
+        data, erreurs = _lire_reponse(result["output"], schema)
+        if not erreurs:
+            return {**result, "thoughts": "\n".join(thoughts), "data": data}
+    return {"output": _non_conforme(erreurs, result["output"]), "thoughts": "\n".join(thoughts), "status": "error"}
 
 
 def _lire_reponse(texte: str, schema: dict):
@@ -244,7 +258,7 @@ def _lire_reponse(texte: str, schema: dict):
 
 def _non_conforme(erreurs: list, texte: str) -> str:
     extrait = texte if len(texte) <= 500 else texte[:499] + "…"
-    return ("La réponse de CSAgent ne respecte pas output_schema :\n"
+    return (f"La réponse de CSAgent ne respecte pas output_schema, même après {MAX_RELANCES} relance :\n"
             + "\n".join(f"- {e}" for e in erreurs) + f"\nRéponse reçue : {extrait}")
 
 

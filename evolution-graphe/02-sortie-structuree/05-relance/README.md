@@ -1,6 +1,6 @@
 # 02.05 · Relance si la réponse n'est pas conforme
 
-Étape : [02 · Sortie structurée de l'étape agent (output_schema)](../README.md) · statut : à faire
+Étape : [02 · Sortie structurée de l'étape agent (output_schema)](../README.md) · statut : fait
 
 ## Objectif
 
@@ -29,4 +29,17 @@ python evolution-graphe/lancer_tests.py 02-sortie-structuree/05-relance
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-22)
+
+- La relance reprend la consigne complète et la liste des erreurs. Le portail et le terminal affichent un
+  avertissement « réponse non conforme…, CSAgent est relancé ».
+- Second échec : `output` liste ce qui manque et cite la réponse reçue (500 caractères au plus),
+  `status: error`, pas de `data`. `continue_on_error` s'applique.
+- Une erreur de CSAgent (injoignable, clé, délai, `error`) n'est pas relancée, et un arrêt demandé entre
+  les deux appels est respecté.
+- `thoughts` contient les réflexions des deux essais.
+- La limite est une constante, `MAX_RELANCES = 1`, pas un mot-clé YAML (décision D4, à confirmer).
+- Avec `max_visits`, un passage peut donc coûter deux appels à CSAgent.
+- 5 tests ajoutés (classe `AgentTests`).

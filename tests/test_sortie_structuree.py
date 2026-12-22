@@ -18,6 +18,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import engine  # noqa: E402
+import nodes.agent_node  # noqa: E402
 import sortie_structuree as ss  # noqa: E402
 
 
@@ -189,6 +190,46 @@ steps:
         self.assertEqual(self.prompts, ["Classe ce ticket"])
         self.assertEqual(r["ctx"]["analyse"],
                          {"output": '{"urgence": 5}', "thoughts": '{"urgence": 5}', "status": "ok", "visits": 1})
+
+    def test_relance_reussie(self):
+        r = self._run('{"categorie": "bug", "urgence": 7}', '{"categorie": "bug", "urgence": 5}')
+        self.assertEqual(r["message"], "escalade bug")
+        self.assertEqual(len(self.prompts), 2)
+        self.assertNotIn("précédente", self.prompts[0])
+        self.assertIn("- urgence : 7 > maximum 5", self.prompts[1])
+        self.assertEqual(r["ctx"]["analyse"]["thoughts"].count("categorie"), 2)
+        alertes = [e["data"] for e in self.evenements if e["type"] == "agent_warning"]
+        self.assertEqual(len(alertes), 1)
+        self.assertIn("urgence : 7 > maximum 5", alertes[0])
+
+    def test_deux_echecs_arretent_le_workflow(self):
+        r = self._run("je ne sais pas", '{"categorie": "bug"}')
+        self.assertEqual((r["status"], r["step_id"], len(self.prompts)), ("error", "analyse", 2))
+        self.assertIn("aucun objet JSON lisible", self.prompts[1])
+        self.assertIn("urgence : champ obligatoire manquant", r["message"])
+        self.assertIn('Réponse reçue : {"categorie": "bug"}', r["message"])
+        self.assertNotIn("data", r["ctx"]["analyse"])
+
+    def test_deux_echecs_avec_continue_on_error(self):
+        r = self._run("non", "non", options="\n    continue_on_error: true")
+        self.assertEqual((r["status"], r["message"]), ("done", "normal"))
+        self.assertEqual(r["ctx"]["analyse"]["status"], "error")
+
+    def test_une_erreur_de_csagent_n_est_pas_relancee(self):
+        r = self._run(("error", "quota dépassé"))
+        self.assertEqual((r["status"], r["message"], len(self.prompts)), ("error", "quota dépassé", 1))
+
+    def test_arret_demande_avant_la_relance(self):
+        cancel = threading.Event()
+        lire = nodes.agent_node._lire_reponse
+
+        def lire_puis_arreter(*args):
+            cancel.set()
+            return lire(*args)
+
+        with mock.patch.object(nodes.agent_node, "_lire_reponse", lire_puis_arreter):
+            r = self._run("non", "non", cancel=cancel)
+        self.assertEqual((r["status"], len(self.prompts)), ("cancelled", 1))
 
 
 if __name__ == "__main__":

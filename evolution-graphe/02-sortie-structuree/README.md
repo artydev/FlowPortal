@@ -28,7 +28,7 @@ réutilisé par l'étape `route` (étape 06).
 | 02 | [Extraction du JSON d'une réponse](02-extraction/README.md) | 5 | fait |
 | 03 | [Consigne ajoutée au prompt](03-consigne/README.md) | 2 | fait |
 | 04 | [Intégration dans l'étape agent](04-integration-agent/README.md) | 4 | fait |
-| 05 | [Relance si la réponse n'est pas conforme](05-relance/README.md) | 2 | à faire |
+| 05 | [Relance si la réponse n'est pas conforme](05-relance/README.md) | 2 | fait |
 | 06 | [Validation par schema.py](06-schema/README.md) | 3 | à faire |
 
 Lancer tous les tests de l'étape :

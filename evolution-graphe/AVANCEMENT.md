@@ -54,7 +54,7 @@ flowchart LR
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 00 | [Socle commun](00-socle/README.md) | prérequis | Phase 0 | — | 3/3 | 12 | fait |
 | 01 | [Limite de passages par étape (max_visits)](01-max-visits/README.md) | P1 | Phase 1 | 00 | 5/5 | 15 | fait |
-| 02 | [Sortie structurée de l'étape agent (output_schema)](02-sortie-structuree/README.md) | P2 | Phase 1 | 00 | 4/6 | 22 | en cours |
+| 02 | [Sortie structurée de l'étape agent (output_schema)](02-sortie-structuree/README.md) | P2 | Phase 1 | 00 | 5/6 | 22 | en cours |
 | 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 0/5 | 12 | à faire |
 | 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 0/6 | 13 | à faire |
 | 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 0/6 | 15 | à faire |
@@ -112,7 +112,7 @@ Faire renvoyer à l'étape `agent` un JSON vérifié, rangé dans `ctx[id]['data
 - [x] [02.02 Extraction du JSON d'une réponse](02-sortie-structuree/02-extraction/README.md) · 5 tests
 - [x] [02.03 Consigne ajoutée au prompt](02-sortie-structuree/03-consigne/README.md) · 2 tests
 - [x] [02.04 Intégration dans l'étape agent](02-sortie-structuree/04-integration-agent/README.md) · 4 tests
-- [ ] [02.05 Relance si la réponse n'est pas conforme](02-sortie-structuree/05-relance/README.md) · 2 tests
+- [x] [02.05 Relance si la réponse n'est pas conforme](02-sortie-structuree/05-relance/README.md) · 2 tests
 - [ ] [02.06 Validation par schema.py](02-sortie-structuree/06-schema/README.md) · 3 tests
 
 ### 03 · Vue graphe dans le portail (P7)
@@ -227,6 +227,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 02.02 | `sortie_structuree.extraire_json()` : texte entier, dernier bloc ```json, dernier objet `{…}` ; une réponse coupée donne `None`. 8 tests ajoutés. | Claude |
 | 2026-12-22 | 02.03 | `sortie_structuree.consigne()` : prompt, demande de JSON, schéma, puis erreurs en relance. 2 tests ajoutés. | Claude |
 | 2026-12-22 | 02.04 | `output_schema` sur l'étape `agent` : consigne envoyée, réponse vérifiée, objet rangé dans `ctx[id]["data"]`. L'échange avec CSAgent est isolé dans `_echange()`, sans changement. 2 tests ajoutés. | Claude |
+| 2026-12-22 | 02.05 | Une relance avec les erreurs (`MAX_RELANCES = 1` dans `nodes/agent_node.py`, D4), puis `status: error`. Une erreur de CSAgent ou un arrêt ne déclenche pas de relance. 5 tests ajoutés. | Claude |
 
 ## Contenu du dossier
 

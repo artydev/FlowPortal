@@ -33,7 +33,7 @@ python evolution-graphe/lancer_tests.py 02-sortie-structuree/04-integration-agen
 ## Fini quand
 
 - [x] tests verts
-- [ ] démonstration `exemples/demo_classement.yaml` testée avec le vrai CSAgent
+- [x] démonstration `exemples/demo_classement.yaml` testée avec le vrai CSAgent
 
 ## Réalisation (2026-12-22)
 
@@ -42,5 +42,5 @@ python evolution-graphe/lancer_tests.py 02-sortie-structuree/04-integration-agen
   `output_schema`, le prompt envoyé et le résultat sont les mêmes qu'avant.
 - La racine est toujours un objet : `type: object` est ajouté s'il manque.
 - 2 tests ajoutés (classe `AgentTests`, avec un petit serveur local à la place de CSAgent).
-- La démonstration avec le vrai CSAgent reste à faire : il n'est pas disponible dans l'environnement de
-  développement utilisé pour cette étape.
+- Démonstration lancée par Artydev avec le vrai CSAgent (Windows, modèle `deepseek-v4-flash`) : réponse conforme
+  au premier essai, `{"categorie": "bug", "urgence": 5}`, puis passage par `escalade`.

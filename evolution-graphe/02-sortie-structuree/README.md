@@ -56,4 +56,4 @@ python evolution-graphe/lancer_tests.py 02-sortie-structuree
 
 ## Bilan (2026-12-22)
 
-Rapport détaillé : [RAPPORT.md](RAPPORT.md). Reste à faire : lancer `workflows/demo_classement.yaml` avec le vrai CSAgent.
+Rapport détaillé : [RAPPORT.md](RAPPORT.md). `workflows/demo_classement.yaml` a été lancé avec succès avec le vrai CSAgent.

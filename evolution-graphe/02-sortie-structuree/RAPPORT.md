@@ -1,6 +1,6 @@
 # Rapport · Étape 02 · Sortie structurée de l'étape agent (output_schema)
 
-Date : 2026-12-22 · Statut : **fait**, démo à lancer avec le vrai CSAgent · Branche : `claude/project-thread-657gse` (vers `evolution-graphe`)
+Date : 2026-12-22 · Statut : **fait** · Branche : `claude/project-thread-657gse` (vers `evolution-graphe`)
 
 ## En bref
 
@@ -78,13 +78,14 @@ le réutilisera.
 `valider()` a aussi été comparé à la bibliothèque `jsonschema` sur 40 000 cas tirés au hasard : même verdict
 à chaque fois. Seul écart voulu, hors de ces cas : `4.0` est refusé pour un `integer`.
 
-Tous ces tests utilisent un faux CSAgent. La démo n'a **pas** été lancée avec le vrai, et l'affichage du
-portail n'a pas été vérifié dans un navigateur.
+Ces tests utilisent un faux CSAgent. La démo a aussi été lancée une fois par Artydev avec le vrai (Windows, modèle
+`deepseek-v4-flash`) : réponse conforme au premier essai (bug, urgence 5), puis escalade. La relance n'a donc pas
+été observée avec un vrai modèle, et l'affichage du portail n'a pas été vérifié dans un navigateur.
 
 ## À relire
 
-1. **Démo avec le vrai CSAgent** : `python engine.py workflows/demo_classement.yaml`. C'est le seul moyen de
-   savoir si votre modèle suit bien la consigne.
+1. **Autres modèles** : la démo n'a été lancée qu'avec `deepseek-v4-flash`. Relancez-la si vous changez de modèle :
+   `python engine.py workflows/demo_classement.yaml`.
 2. **Décision D3** : validation maison plutôt que `jsonschema`, pour ne rien changer à la compilation Nuitka.
 3. **Décision D4** : une seule relance, fixée dans le code (`MAX_RELANCES`), pas réglable dans le YAML.
    Avec `max_visits: 3`, une étape peut donc appeler CSAgent 6 fois.

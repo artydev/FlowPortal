@@ -229,7 +229,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 02.04 | `output_schema` sur l'étape `agent` : consigne envoyée, réponse vérifiée, objet rangé dans `ctx[id]["data"]`. L'échange avec CSAgent est isolé dans `_echange()`, sans changement. 2 tests ajoutés. | Claude |
 | 2026-12-22 | 02.05 | Une relance avec les erreurs (`MAX_RELANCES = 1` dans `nodes/agent_node.py`, D4), puis `status: error`. Une erreur de CSAgent ou un arrêt ne déclenche pas de relance. 5 tests ajoutés. | Claude |
 | 2026-12-22 | 02.06 | `sortie_structuree.verifier_schema()` appelé par `schema.check()`, message dans `friendly.py`, `csflow.schema.json` régénéré, README, REFERENCE et CSFLOW_LLM_GUIDE à jour. `workflows/demo_classement.yaml` ajouté. 6 tests ajoutés. | Claude |
-| 2026-12-22 | 02 | Étape terminée : 22/22 dans `lancer_tests.py 02-sortie-structuree`, 451/451 dans la suite existante, `engine.py --check` sans erreur sur les 36 workflows. Démo à lancer avec le vrai CSAgent. Rapport : [02-sortie-structuree/RAPPORT.md](02-sortie-structuree/RAPPORT.md). | Claude |
+| 2026-12-22 | 02 | Étape terminée : 22/22 dans `lancer_tests.py 02-sortie-structuree`, 451/451 dans la suite existante, `engine.py --check` sans erreur sur les 36 workflows. Démo réussie avec le vrai CSAgent (`deepseek-v4-flash`). Rapport : [02-sortie-structuree/RAPPORT.md](02-sortie-structuree/RAPPORT.md). | Claude |
 
 ## Contenu du dossier
 

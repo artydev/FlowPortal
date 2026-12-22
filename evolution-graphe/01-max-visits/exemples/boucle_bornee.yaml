@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../csflow.schema.json
+name: auto-fix-boucle-bornee
+category: Démo
+description: Corrige un script avec CSAgent jusqu'à ce qu'il passe, 3 tentatives au plus.
+steps:
+  - id: executer
+    type: python
+    script: tmp/broken.py
+    continue_on_error: true
+    next_if:
+      - when: {"==": [{"var": "executer.returncode"}, 0]}
+        goto: fin
+      - goto: corriger
+
+  - id: corriger
+    type: agent
+    max_visits: 3
+    on_max_visits: abandon
+    prompt: |
+      "tmp/broken.py" échoue avec :
+      {{executer.output}}
+      Corrige tous les bogues et réécris le fichier. N'exécute rien.
+    next: executer
+
+  - id: abandon
+    type: log
+    level: warn
+    message: "3 corrections sans succès"
+    next: fin
+
+  - id: fin
+    type: end
+    message: "Terminé après {{corriger.visits}} correction(s)."

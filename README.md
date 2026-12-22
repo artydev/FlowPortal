@@ -13,6 +13,7 @@
 | Exécutable compilé : `FlowPortal.exe` (Windows) / `FlowPortal` (Linux), à la place de `CSFlow.exe` | **fait** (scripts de build et de démarrage, exemples `mcp.*.example`) |
 | Page du portail (`ui/portal.html`), ouverte par défaut (`--classic` pour l'ancienne interface) : cartes, lancement avec paramètres, validations et saisies, YAML (lecture, édition, plein écran), résultat de chaque lancement | **fait** |
 | `engine.py` : `WorkflowEngine(..., inputs={...})` remplace les valeurs du bloc `inputs:` | **fait**, testé |
+| `engine.py` : `WorkflowEngine.run()` renvoie `{status, message, step_id, ctx}` (`status` : `done`, `error` ou `cancelled`) ; gabarits `{{…}}` sur des chemins imbriqués | **fait**, testé (`tests/test_engine.py`, étape 00 de `evolution-graphe/`) |
 | Création d'un workflow depuis le portail (à la main, ou décrite à CSAgent par la voix ou au clavier) et modification assistée d'un workflow existant (`assist.py`) | **fait**, testé (`tests/test_assist.py`) |
 
 ### Lancer le portail
@@ -386,6 +387,23 @@ Chaque nœud renvoie au moins `output` et `status`. Champs propres à chaque nœ
 | `file_write` | `path` |
 | `agent` | `thoughts` |
 | `transform` | `value` (valeur Python brute) |
+
+Un gabarit peut descendre dans un champ qui contient un dictionnaire ou une liste : on enchaîne les clés et les
+index de liste (à partir de 0) avec des points, comme `{"var": "…"}` dans `next_if`.
+
+```yaml
+- id: analyse
+  type: transform
+  expression: "{'categorie': 'bug', 'tags': ['ui', 'urgent']}"
+- id: resume
+  type: log
+  message: "{{analyse.value.categorie}} ({{analyse.value.tags.0}})"   # bug (ui)
+```
+
+- Un chemin absent (clé ou index qui n'existe pas) donne une chaîne vide, comme un champ absent.
+- Dans un texte (`message`, `prompt`, `cmd`…), un dictionnaire ou une liste est rendu en JSON compact :
+  `{{analyse.value.tags}}` donne `["ui","urgent"]`. Les nombres et les textes sont rendus comme avant.
+- Dans `skip_if` et `transform`, la valeur reste une valeur Python : `len({{analyse.value.tags}})` vaut `2`.
 
 ### `skip_if`
 

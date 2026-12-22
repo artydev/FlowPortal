@@ -1,0 +1,16 @@
+name: collecte-parallele
+steps:
+  - id: collecte
+    type: parallel
+    max_workers: 3
+    branches:
+      disques: {type: shell, cmd: "df -h"}
+      memoire: {type: shell, cmd: "free -m"}
+      services: {type: shell, cmd: "systemctl --failed --no-legend"}
+  - id: synthese
+    type: agent
+    prompt: |
+      Résume l'état de la machine :
+      Disques : {{collecte.disques.output}}
+      Mémoire : {{collecte.memoire.output}}
+      Services en échec : {{collecte.services.output}}

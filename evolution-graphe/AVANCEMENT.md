@@ -102,7 +102,7 @@ Borner chaque boucle étape par étape. Aujourd'hui seul `MAX_STEP_RUNS = 500` l
 - [x] [01.02 Arrêt au-delà de max_visits](01-max-visits/02-limite/README.md) · 2 tests
 - [x] [01.03 Sortie de secours on_max_visits](01-max-visits/03-redirection/README.md) · 2 tests
 - [x] [01.04 Validation par schema.py](01-max-visits/04-schema/README.md) · 5 tests
-- [ ] [01.05 Alerte : étape agent dans un cycle sans limite](01-max-visits/05-alerte-cycle-agent/README.md) · 3 tests
+- [x] [01.05 Alerte : étape agent dans un cycle sans limite](01-max-visits/05-alerte-cycle-agent/README.md) · 3 tests
 
 ### 02 · Sortie structurée de l'étape agent (output_schema) (P2)
 
@@ -199,7 +199,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | # | Question | Étape | Décision | Date |
 | --- | --- | --- | --- | --- |
 | D1 | Principe « le LLM ne choisit que parmi des branches déclarées » adopté comme règle de conception ? | toutes | | |
-| D2 | Étape agent dans un cycle sans `max_visits` : avertissement ou erreur de `--check` ? | 01.05 | | |
+| D2 | Étape agent dans un cycle sans `max_visits` : avertissement ou erreur de `--check` ? | 01.05 | avertissement (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
 | D3 | Validation JSON maison ou dépendance `jsonschema` (compilation Nuitka) ? | 02.01 | | |
 | D4 | Nombre de relances d'une sortie structurée invalide (proposition : 1) | 02.05 | | |
 | D5 | Rendu de la vue graphe : SVG écrit à la main ou bibliothèque embarquée hors ligne ? | 03.05 | | |

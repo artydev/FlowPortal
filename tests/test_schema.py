@@ -112,6 +112,65 @@ class MaxVisitsTests(unittest.TestCase):
             self.assertEqual(variant["properties"]["max_visits"]["type"], "integer")
             self.assertIn("on_max_visits", variant["properties"])
 
+    # ── boucles ───────────────────────────────────────────────────────────────
+    BOUCLE = """name: t
+steps:
+  - id: tester
+    type: log
+    message: x
+{tester}
+    next_if:
+      - when: {{"==": [{{"var": "tester.output"}}, "ok"]}}
+        goto: fin
+  - id: corriger
+    type: agent
+    prompt: corrige
+{corriger}
+    next: tester
+  - id: abandon
+    type: log
+    message: abandon
+{abandon}
+  - id: fin
+    type: end
+"""
+
+    def _boucle(self, tester="", corriger="", abandon=""):
+        text = self.BOUCLE.format(tester=tester, corriger=corriger, abandon=abandon)
+        issues = schema.check(text)
+        self.assertEqual(errors(issues), [])
+        return [m for m in warnings(issues) if "cycle" in m]
+
+    def test_agent_dans_un_cycle_sans_limite(self):
+        msg, = self._boucle()
+        self.assertIn("« corriger »", msg)
+        self.assertIn("tester, corriger", msg)
+
+    def test_limite_sur_n_importe_quelle_etape_du_cycle(self):
+        self.assertEqual(self._boucle(corriger="    max_visits: 3"), [])
+        self.assertEqual(self._boucle(tester="    max_visits: 3"), [])
+
+    def test_sortie_de_secours_qui_relance_la_boucle(self):
+        # tester est borné, mais sa sortie de secours repasse par l'agent : la boucle reste sans limite
+        self.assertEqual(len(self._boucle(tester="    max_visits: 3\n    on_max_visits: corriger")), 1)
+
+    def test_refus_humain_qui_revient_a_l_agent(self):
+        text = ("name: t\nsteps:\n  - id: a\n    type: agent\n    prompt: x\n"
+                "  - id: porte\n    type: human_approval\n    message: ok ?\n"
+                "    on_approve: fin\n    on_reject: a\n  - id: fin\n    type: end\n")
+        self.assertEqual(len([m for m in warnings(schema.check(text)) if "cycle" in m]), 1)
+
+    def test_aretes_et_cycles(self):
+        steps = [{"id": "a", "type": "log", "next_if": [{"when": True, "goto": "c"}]},
+                 {"id": "b", "type": "log", "next": "a", "max_visits": 2, "on_max_visits": "d"},
+                 {"id": "c", "type": "human_approval", "on_approve": "d", "on_reject": "a"},
+                 {"id": "d", "type": "end"}]
+        self.assertEqual([(e["from"], e["to"], e["kind"]) for e in schema.aretes(steps)], [
+            ("a", "c", "condition"), ("a", "b", "sequence"), ("b", "d", "max_visits"), ("b", "a", "next"),
+            ("c", "d", "approve"), ("c", "a", "reject")])
+        self.assertEqual(schema.cycles(steps), [["a", "b", "c"]])
+        self.assertEqual(schema.cycles_sans_limite(steps), [["a", "c"]])
+
 
 if __name__ == "__main__":
     unittest.main()

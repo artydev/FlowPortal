@@ -217,8 +217,31 @@ Mets **toujours** entre quotes les `{{variables}}` textuelles : `'{{x.output}}'`
 | `csagent_key` | non | défaut `demo-secret` |
 | `timeout` | non | secondes **sans donnée** avant abandon (défaut 180) |
 | `auto_confirm` | non | `true` = approuver automatiquement les demandes de confirmation de CSAgent (équivalent de `csagent --yes`) |
+| `output_schema` | non | schéma de l'objet JSON attendu en réponse (voir ci-dessous) |
 
-Sorties : `output` (sa dernière réponse), `thoughts` (tout son raisonnement).
+Sorties : `output` (sa dernière réponse), `thoughts` (tout son raisonnement), `data` (objet JSON vérifié, avec `output_schema` seulement).
+
+**Dès qu'une étape suivante dépend de la réponse** (`next_if`, `skip_if`, `{{id.data.champ}}`), déclare un `output_schema` au lieu de chercher un mot dans `output` :
+```yaml
+  - id: analyse
+    type: agent
+    prompt: "Classe ce ticket : {{ticket}}"
+    output_schema:
+      type: object
+      required: [categorie, urgence]
+      properties:
+        categorie: {enum: [bug, demande, question]}
+        urgence: {type: integer, minimum: 1, maximum: 5}
+    next_if:
+      - when: {">=": [{"var": "analyse.data.urgence"}, 4]}
+        goto: escalade
+      - goto: file_normale
+```
+- La racine est toujours `type: object`. Mots-clés gérés : `type` (`object string integer number boolean array`), `required`, `properties`, `enum`, `minimum`, `maximum`, `items` ; les autres sont ignorés (avertissement).
+- Mets dans `required` tout champ utilisé ensuite : un champ facultatif absent donne une chaîne vide.
+- N'écris pas « réponds en JSON » dans le prompt : la consigne et le schéma y sont ajoutés. Garde le schéma court, il voyage aussi dans l'URL.
+- Réponse non conforme : une relance automatique, puis l'étape est en erreur.
+- Dans `enum`, mets `"yes"`, `"no"`, `"on"`, `"off"` entre guillemets (sinon YAML lit `true`/`false`).
 
 Règles d'or pour les prompts :
 - Le prompt voyage dans l'**URL de la requête** : reste **bref et précis** (quelques dizaines de lignes max).
@@ -465,7 +488,7 @@ Depuis le dossier de l'application (`workflow\`) :
 | `python engine.py workflows\mon.yaml` | exécute en terminal |
 | `python app.py` ou `FlowPortal.exe` | lance l'interface |
 
-Ce que la validation détecte : YAML invalide, `steps` vide/absent, étape non-dictionnaire, `id` manquant (avertissement) ou en double (erreur), `type` manquant/inconnu (erreur + suggestion), clé inconnue (avertissement + suggestion), paramètre **obligatoire** manquant (erreur), `next`/`on_approve`/`on_reject`/`on_max_visits` visant une étape inexistante (erreur + suggestion), `max_visits` qui n'est pas un entier ≥ 1 (erreur), étape `agent` dans une boucle sans limite (avertissement), branche `human_approval` sans cible (avertissement), variable `{{x}}` ne correspondant à aucune étape ni entrée (avertissement).
+Ce que la validation détecte : YAML invalide, `steps` vide/absent, étape non-dictionnaire, `id` manquant (avertissement) ou en double (erreur), `type` manquant/inconnu (erreur + suggestion), clé inconnue (avertissement + suggestion), paramètre **obligatoire** manquant (erreur), `next`/`on_approve`/`on_reject`/`on_max_visits` visant une étape inexistante (erreur + suggestion), `max_visits` qui n'est pas un entier ≥ 1 (erreur), étape `agent` dans une boucle sans limite (avertissement), `output_schema` mal écrit (erreur), branche `human_approval` sans cible (avertissement), variable `{{x}}` ne correspondant à aucune étape ni entrée (avertissement).
 
 **Ce qu'elle ne détecte pas** : une étape référencée **avant** d'exister dans l'ordre d'exécution, un `skip_if` mal formé, un chemin faux, un prompt trop long, des accolades littérales. Ces points relèvent de ta relecture.
 
@@ -500,6 +523,7 @@ Dans VS Code, ajoute en première ligne : `# yaml-language-server: $schema=../cs
 |---|---|
 | `demo_report.yaml` | `file_write` → `agent` (analyse et rapport) → `file_read` → `log` |
 | `demo_autofix.yaml` | boucle bornée : script cassé → `python` (échec attendu, `continue_on_error`) → `agent` (corrige, `max_visits: 3`) → retour à `python`, ou abandon |
+| `demo_classement.yaml` | `agent` avec `output_schema` → `next_if` sur `analyse.data.urgence` |
 | `demo_code_review.yaml` | revue de code par l'agent |
 | `dev_fix_tests.yaml` | boucle développeur : tests → correction par CSAgent → retest → diff → validation → commit ou rollback |
 | `copil_projet.yaml` | COPIL : indicateurs calculés en Python, risques/actions/rapport par CSAgent, note d'escalade conditionnelle (`skip_if` sur le statut), validation avant diffusion |

@@ -1,6 +1,6 @@
 # 02 · Sortie structurée de l'étape agent (output_schema)
 
-Référence : **P2** du document « FlowPortal : évolutions vers un moteur de graphe d'orchestration LLM » · Phase 1 · boucles fiables · statut : à faire
+Référence : **P2** du document « FlowPortal : évolutions vers un moteur de graphe d'orchestration LLM » · Phase 1 · boucles fiables · statut : fait
 
 ## Objectif
 
@@ -29,7 +29,7 @@ réutilisé par l'étape `route` (étape 06).
 | 03 | [Consigne ajoutée au prompt](03-consigne/README.md) | 2 | fait |
 | 04 | [Intégration dans l'étape agent](04-integration-agent/README.md) | 4 | fait |
 | 05 | [Relance si la réponse n'est pas conforme](05-relance/README.md) | 2 | fait |
-| 06 | [Validation par schema.py](06-schema/README.md) | 3 | à faire |
+| 06 | [Validation par schema.py](06-schema/README.md) | 3 | fait |
 
 Lancer tous les tests de l'étape :
 
@@ -49,7 +49,11 @@ python evolution-graphe/lancer_tests.py 02-sortie-structuree
 
 ## Définition de « fini »
 
-- [ ] les 6 sous-étapes sont terminées
-- [ ] la suite existante passe toujours (`py -m unittest discover -s tests -p "test_*.py"`)
-- [ ] un workflow de démonstration `workflows/demo_classement.yaml` (voir `exemples/`)
-- [ ] aucune nouvelle dépendance Python (compilation Nuitka inchangée)
+- [x] les 6 sous-étapes sont terminées
+- [x] la suite existante passe toujours (`py -m unittest discover -s tests -p "test_*.py"`)
+- [x] un workflow de démonstration `workflows/demo_classement.yaml` (voir `exemples/`)
+- [x] aucune nouvelle dépendance Python (compilation Nuitka inchangée)
+
+## Bilan (2026-12-22)
+
+Rapport détaillé : [RAPPORT.md](RAPPORT.md). Reste à faire : lancer `workflows/demo_classement.yaml` avec le vrai CSAgent.

@@ -231,6 +231,16 @@ steps:
             r = self._run("non", "non", cancel=cancel)
         self.assertEqual((r["status"], len(self.prompts)), ("cancelled", 1))
 
+    def test_demo_classement(self):
+        for urgence, message in ((5, "Urgence 5 (bug) : escalade"), (1, "Ticket bug mis en file")):
+            with self.subTest(urgence=urgence), contextlib.redirect_stdout(io.StringIO()), \
+                    mock.patch.dict(nodes.agent_node._settings, {"url": self.url}), \
+                    mock.patch.object(nodes.agent_node, "READY_WAIT", None):
+                self.reponses[:] = [("thought", json.dumps({"categorie": "bug", "urgence": urgence}))]
+                r = engine.WorkflowEngine(str(ROOT / "workflows" / "demo_classement.yaml")).run()
+                self.assertEqual(r["status"], "done")
+                self.assertIn(message, [v["output"] for v in r["ctx"].values()])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,6 +6,7 @@ Sans dépendance externe, utilisable par tout nœud qui interroge CSAgent :
     valider(donnees, schema)            → liste des erreurs en français ([] si conforme)
     extraire_json(texte)                → le JSON contenu dans une réponse, None s'il n'y en a pas
     consigne(prompt, schema, erreurs)   → le prompt suivi de la demande de répondre en JSON conforme
+    verifier_schema(schema)             → problèmes du schéma lui-même [(niveau, message)], pour `--check`
 
 Le schéma est un sous-ensemble de JSON Schema : type, required, properties, enum, minimum, maximum, items.
 """
@@ -162,3 +163,82 @@ def consigne(prompt: str, schema: dict, erreurs: list | None = None) -> str:
         parties.append("Ta réponse précédente n'était pas conforme :\n" + "\n".join(f"- {e}" for e in erreurs)
                        + "\nSi le travail demandé est déjà fait, ne le refais pas : corrige seulement la réponse JSON.")
     return "\n\n".join(parties)
+
+
+# ── contrôle du schéma lui-même ───────────────────────────────────────────────
+_CLES = ("type", "required", "properties", "enum", "minimum", "maximum", "items")
+_CLES_LIBRES = ("title", "description", "examples", "default")      # utiles au LLM, sans effet sur le contrôle
+
+
+def _verifier_liste_de_noms(noms, ou: str) -> list:
+    """Un nom de champ non textuel vient presque toujours de YAML, qui lit yes / no / on / off comme des booléens."""
+    return [("error", f"{ou} : le nom de champ « {n} » doit être un texte (mettez-le entre guillemets)")
+            for n in noms if not isinstance(n, str)]
+
+
+def verifier_schema(schema, chemin: str = "output_schema") -> list:
+    """Problèmes du schéma : [("error" | "warn", message)], chaque message commençant par l'endroit concerné."""
+    if not isinstance(schema, dict):
+        return [("error", f"{chemin} : un schéma doit être un dictionnaire (ex. {{type: string}})")]
+    out = []
+    racine = chemin == "output_schema"
+
+    def erreur(msg):
+        out.append(("error", f"{chemin} : {msg}"))
+
+    for cle in schema:
+        if cle not in _CLES and cle not in _CLES_LIBRES:
+            out.append(("warn", f"{chemin} : « {cle} » n'est pas géré, il ne sera pas contrôlé "
+                                f"(gérés : {', '.join(_CLES)})"))
+
+    attendu = schema.get("type")
+    type_valide = isinstance(attendu, str) and attendu in TYPES
+    if "type" in schema and not type_valide:
+        erreur(f"type « {attendu} » non géré (types : {', '.join(TYPES)})")
+    elif racine and "type" in schema and attendu != "object":
+        erreur(f"type « {attendu} » impossible ici, la réponse est toujours un objet (type: object)")
+
+    proprietes = schema.get("properties")
+    if "properties" in schema:
+        if not isinstance(proprietes, dict):
+            erreur("« properties » doit être un dictionnaire {champ: schéma}")
+        else:
+            out += _verifier_liste_de_noms(proprietes, f"{chemin}.properties")
+            for champ, sous_schema in proprietes.items():
+                out += verifier_schema(sous_schema, f"{chemin}.{champ}")
+
+    if "required" in schema:
+        requis = schema["required"]
+        if not isinstance(requis, list):
+            erreur("« required » doit être une liste de champs (ex. [urgence])")
+        else:
+            out += _verifier_liste_de_noms(requis, f"{chemin}.required")
+            if isinstance(proprietes, dict):
+                out += [("warn", f"{chemin} : « required » cite « {n} », absent de « properties »")
+                        for n in requis if isinstance(n, str) and n not in proprietes]
+
+    if "enum" in schema:
+        valeurs = schema["enum"]
+        if not isinstance(valeurs, list) or not valeurs:
+            erreur("« enum » doit être une liste de valeurs non vide")
+        else:
+            for v in valeurs:
+                if not isinstance(v, (str, int, float, bool, type(None))):
+                    erreur(f"« enum » : la valeur « {v} » doit être un texte, un nombre ou un booléen "
+                           f"(mettez une date entre guillemets)")
+                elif type_valide and not _est_du_type(v, attendu):
+                    erreur(f"« enum » : la valeur {_court(v)} n'est pas {_ARTICLES[attendu]} ({attendu})")
+            if "type" not in schema and any(isinstance(v, bool) for v in valeurs):
+                out.append(("warn", f"{chemin} : « enum » contient true ou false ; si vous avez écrit yes, no, on ou "
+                                    f"off, mettez des guillemets"))
+
+    bornes = [cle for cle in ("minimum", "maximum") if cle in schema]
+    for cle in bornes:
+        if not _est_nombre(schema[cle]):
+            erreur(f"« {cle}: {schema[cle]} » doit être un nombre")
+    if len(bornes) == 2 and all(_est_nombre(schema[b]) for b in bornes) and schema["minimum"] > schema["maximum"]:
+        erreur(f"« minimum: {schema['minimum']} » dépasse « maximum: {schema['maximum']} »")
+
+    if "items" in schema:
+        out += verifier_schema(schema["items"], f"{chemin}[]")
+    return out

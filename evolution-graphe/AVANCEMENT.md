@@ -54,7 +54,7 @@ flowchart LR
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 00 | [Socle commun](00-socle/README.md) | prérequis | Phase 0 | — | 3/3 | 12 | fait |
 | 01 | [Limite de passages par étape (max_visits)](01-max-visits/README.md) | P1 | Phase 1 | 00 | 5/5 | 15 | fait |
-| 02 | [Sortie structurée de l'étape agent (output_schema)](02-sortie-structuree/README.md) | P2 | Phase 1 | 00 | 5/6 | 22 | en cours |
+| 02 | [Sortie structurée de l'étape agent (output_schema)](02-sortie-structuree/README.md) | P2 | Phase 1 | 00 | 6/6 | 22 | fait |
 | 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 0/5 | 12 | à faire |
 | 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 0/6 | 13 | à faire |
 | 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 0/6 | 15 | à faire |
@@ -113,7 +113,7 @@ Faire renvoyer à l'étape `agent` un JSON vérifié, rangé dans `ctx[id]['data
 - [x] [02.03 Consigne ajoutée au prompt](02-sortie-structuree/03-consigne/README.md) · 2 tests
 - [x] [02.04 Intégration dans l'étape agent](02-sortie-structuree/04-integration-agent/README.md) · 4 tests
 - [x] [02.05 Relance si la réponse n'est pas conforme](02-sortie-structuree/05-relance/README.md) · 2 tests
-- [ ] [02.06 Validation par schema.py](02-sortie-structuree/06-schema/README.md) · 3 tests
+- [x] [02.06 Validation par schema.py](02-sortie-structuree/06-schema/README.md) · 3 tests
 
 ### 03 · Vue graphe dans le portail (P7)
 
@@ -200,8 +200,8 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | --- | --- | --- | --- | --- |
 | D1 | Principe « le LLM ne choisit que parmi des branches déclarées » adopté comme règle de conception ? | toutes | | |
 | D2 | Étape agent dans un cycle sans `max_visits` : avertissement ou erreur de `--check` ? | 01.05 | avertissement (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
-| D3 | Validation JSON maison ou dépendance `jsonschema` (compilation Nuitka) ? | 02.01 | | |
-| D4 | Nombre de relances d'une sortie structurée invalide (proposition : 1) | 02.05 | | |
+| D3 | Validation JSON maison ou dépendance `jsonschema` (compilation Nuitka) ? | 02.01 | validation maison (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
+| D4 | Nombre de relances d'une sortie structurée invalide (proposition : 1) | 02.05 | 1, constante `MAX_RELANCES` (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
 | D5 | Rendu de la vue graphe : SVG écrit à la main ou bibliothèque embarquée hors ligne ? | 03.05 | | |
 | D6 | Profondeur maximale des sous-workflows (proposition : 3) | 04.04 | | |
 | D7 | Types d'étapes non rejouables lors d'une reprise | 07.06 | | |
@@ -228,6 +228,8 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 02.03 | `sortie_structuree.consigne()` : prompt, demande de JSON, schéma, puis erreurs en relance. 2 tests ajoutés. | Claude |
 | 2026-12-22 | 02.04 | `output_schema` sur l'étape `agent` : consigne envoyée, réponse vérifiée, objet rangé dans `ctx[id]["data"]`. L'échange avec CSAgent est isolé dans `_echange()`, sans changement. 2 tests ajoutés. | Claude |
 | 2026-12-22 | 02.05 | Une relance avec les erreurs (`MAX_RELANCES = 1` dans `nodes/agent_node.py`, D4), puis `status: error`. Une erreur de CSAgent ou un arrêt ne déclenche pas de relance. 5 tests ajoutés. | Claude |
+| 2026-12-22 | 02.06 | `sortie_structuree.verifier_schema()` appelé par `schema.check()`, message dans `friendly.py`, `csflow.schema.json` régénéré, README, REFERENCE et CSFLOW_LLM_GUIDE à jour. `workflows/demo_classement.yaml` ajouté. 6 tests ajoutés. | Claude |
+| 2026-12-22 | 02 | Étape terminée : 22/22 dans `lancer_tests.py 02-sortie-structuree`, 451/451 dans la suite existante, `engine.py --check` sans erreur sur les 36 workflows. Démo à lancer avec le vrai CSAgent. Rapport : [02-sortie-structuree/RAPPORT.md](02-sortie-structuree/RAPPORT.md). | Claude |
 
 ## Contenu du dossier
 

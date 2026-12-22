@@ -35,6 +35,7 @@ Envoie une instruction à CSAgent et suit son raisonnement en direct ; sortie : 
 - `csagent_key` : clé d'API (défaut demo-secret)
 - `timeout` : secondes sans donnée avant abandon (défaut 180)
 - `auto_confirm` : true = approuver automatiquement les demandes de confirmation de CSAgent
+- `output_schema` : schéma (sous-ensemble de JSON Schema : type, required, properties, enum, minimum, maximum, items) de l'objet JSON que CSAgent doit renvoyer ; l'objet vérifié se lit avec {{id.data.champ}}
 
 ### end
 Termine le workflow (étape finale, aucune étape ne peut la suivre).

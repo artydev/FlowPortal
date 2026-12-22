@@ -1,6 +1,6 @@
 # 02.06 · Validation par schema.py
 
-Étape : [02 · Sortie structurée de l'étape agent (output_schema)](../README.md) · statut : à faire
+Étape : [02 · Sortie structurée de l'étape agent (output_schema)](../README.md) · statut : fait
 
 ## Objectif
 
@@ -30,5 +30,15 @@ python evolution-graphe/lancer_tests.py 02-sortie-structuree/06-schema
 
 ## Fini quand
 
-- [ ] tests verts
-- [ ] documentation régénérée
+- [x] tests verts
+- [x] documentation à jour
+
+## Réalisation (2026-12-22)
+
+- Le contrôle est dans `sortie_structuree.verifier_schema()`, réutilisable par l'étape `route` (06).
+- Erreurs : type non géré, racine autre que `object`, `required` / `properties` / `enum` mal formés, valeur
+  d'`enum` qui contredit le type, borne qui n'est pas un nombre, `minimum` > `maximum`, nom de champ non textuel.
+- Avertissements : mot-clé JSON Schema non géré (`pattern`…), champ de `required` absent de `properties`,
+  `yes` / `no` sans guillemets dans un `enum`.
+- `REFERENCE.md` est complété à la main, **pas** régénéré (voir 01.04) ; `csflow.schema.json` est régénéré.
+- 5 tests ajoutés à `tests/test_schema.py` (classe `OutputSchemaTests`), et 1 test de la démo.

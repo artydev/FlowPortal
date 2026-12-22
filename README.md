@@ -330,7 +330,7 @@ réécrire du code — tout en renvoyant au terminal chaque réflexion et chaque
 | `python` | Exécuter un script Python avec l'interpréteur embarqué | `script` ou `code`, `args`, `cwd`, `timeout` |
 | `http_get` | Requête HTTP GET | `url`, `headers`, `timeout` |
 | `http_post` | Requête HTTP POST | `url`, `body`, `headers`, `timeout` |
-| `agent` | Étape de raisonnement confiée à CSAgent | `prompt`, `csagent_url`, `csagent_key`, `timeout`, `auto_confirm` |
+| `agent` | Étape de raisonnement confiée à CSAgent | `prompt`, `csagent_url`, `csagent_key`, `timeout`, `auto_confirm`, `output_schema` |
 | `transform` | Expression Python | `expression` |
 | `human_approval` | Pause jusqu'à l'accord ou au refus d'un humain | `message` (avec `on_approve` / `on_reject`) |
 | `log` | Afficher un message | `message`, `level` |
@@ -385,7 +385,7 @@ Chaque nœud renvoie au moins `output` et `status`. Champs propres à chaque nœ
 | `http_get` / `http_post` | `body`, `status_code` (entier) |
 | `file_read` | `content` (alias de `output`) |
 | `file_write` | `path` |
-| `agent` | `thoughts` |
+| `agent` | `thoughts` ; `data` (objet JSON vérifié) avec `output_schema` |
 | `transform` | `value` (valeur Python brute) |
 
 Un gabarit peut descendre dans un champ qui contient un dictionnaire ou une liste : on enchaîne les clés et les
@@ -404,6 +404,36 @@ index de liste (à partir de 0) avec des points, comme `{"var": "…"}` dans `ne
 - Dans un texte (`message`, `prompt`, `cmd`…), un dictionnaire ou une liste est rendu en JSON compact :
   `{{analyse.value.tags}}` donne `["ui","urgent"]`. Les nombres et les textes sont rendus comme avant.
 - Dans `skip_if` et `transform`, la valeur reste une valeur Python : `len({{analyse.value.tags}})` vaut `2`.
+
+### `output_schema` : une réponse d'agent vérifiée
+
+Pour router sur la réponse d'une étape `agent`, ou en réutiliser des champs, décrivez l'objet JSON attendu :
+```yaml
+- id: analyse
+  type: agent
+  prompt: "Classe ce ticket : {{ticket}}"
+  output_schema:
+    type: object
+    required: [categorie, urgence]
+    properties:
+      categorie: {enum: [bug, demande, question]}
+      urgence:   {type: integer, minimum: 1, maximum: 5}
+  next_if:
+    - when: {">=": [{"var": "analyse.data.urgence"}, 4]}
+      goto: escalade
+    - goto: file_normale
+```
+
+- La demande de répondre en JSON est ajoutée au prompt : inutile de l'écrire. L'objet vérifié est dans `data` :
+  `{{analyse.data.categorie}}`. `output` garde le texte complet de la réponse.
+- Si la réponse n'est pas conforme, CSAgent est relancé **une fois** avec la liste des erreurs. Au second échec,
+  l'étape est en erreur (`continue_on_error` s'applique).
+- Mots-clés gérés : `type` (`object`, `string`, `integer`, `number`, `boolean`, `array`), `required`, `properties`,
+  `enum`, `minimum`, `maximum`, `items`. `description` est transmis à CSAgent : utile pour préciser un champ.
+- `--check` signale un schéma mal écrit. Mettez `"yes"`, `"no"`, `"on"`, `"off"` entre guillemets : YAML les lit
+  sinon comme `true` ou `false`.
+
+Exemple complet : `workflows/demo_classement.yaml`.
 
 ### `skip_if`
 
@@ -449,6 +479,7 @@ workflow/
 ├── app.py                   ← interface EEL (python app.py) ; mode MCP : app.py --mcp
 ├── engine.py                ← exécuteur de workflows (--check, --nodes, --schema)
 ├── mcp_server.py            ← serveur MCP (stdio) : CSAgent lance et suit les workflows
+├── sortie_structuree.py     ← réponse JSON vérifiée d'un agent (output_schema)
 ├── schema.py                ← vocabulaire du YAML : validation, aide, schéma JSON
 ├── csflow.schema.json       ← schéma pour l'autocomplétion VS Code (généré)
 ├── REFERENCE.md             ← liste des types et paramètres (générée)
@@ -473,6 +504,7 @@ workflow/
 ├── workflows/
 │   ├── copil_projet.yaml    ← DÉMO CHEF DE PROJET : préparation d'un COPIL (en français)
 │   ├── demo_autofix.yaml    ← corrige un script cassé
+│   ├── demo_classement.yaml ← classe un ticket (output_schema) puis route sur l'urgence
 │   ├── demo_report.yaml     ← analyse un CSV → rapport markdown
 │   ├── demo_code_review.yaml← inspection + validation humaine + correction
 │   └── dev_fix_tests.yaml   ← tests → CSAgent corrige → re-test → validation → commit

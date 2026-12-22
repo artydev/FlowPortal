@@ -230,5 +230,56 @@ steps:
         self.assertEqual(engine.ctx["fin"]["output"], "bonjour")
 
 
+
+class CheminsImbriquesTests(unittest.TestCase):
+    """Gabarits {{etape.chemin.imbriqué}} (evolution-graphe, étape 00.02)."""
+
+    CTX = {"a": {"output": "x", "returncode": 0, "value": None,
+                 "data": {"urgence": 4, "tags": ["p1", "p2"], "titre": "Café",
+                          "liste": [{"nom": "n0"}, {"nom": "n1"}]}}}
+
+    def test_champ_puis_index_puis_champ(self):
+        self.assertEqual(resolve("{{a.data.liste.1.nom}}", self.CTX), "n1")
+
+    def test_json_compact_et_unicode(self):
+        self.assertEqual(resolve("{{a.data.liste.0}}", self.CTX), '{"nom":"n0"}')
+        self.assertIn('"titre":"Café"', resolve("{{a.data}}", self.CTX))
+
+    def test_scalaires_rendus_comme_avant(self):
+        self.assertEqual(resolve("{{a.value}}", self.CTX), "None")
+        self.assertEqual(resolve("{{a.returncode}}", self.CTX), "0")
+
+    def test_chemin_dans_une_chaine_donne_vide(self):
+        self.assertEqual(resolve("{{a.output.0}}", self.CTX), "")
+
+    def test_champ_dont_le_nom_contient_un_point_reste_lisible(self):
+        ctx = {"a": {"output": "x", "v1.2": "ancien"}}
+        self.assertEqual(resolve("{{a.v1.2}}", ctx), "ancien")
+
+    def test_dans_un_workflow_transform_puis_log(self):
+        import tempfile
+        from engine import WorkflowEngine
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "wf.yaml"
+            path.write_text("""
+name: imbrique
+steps:
+  - id: a
+    type: transform
+    expression: "{'categorie': 'bug', 'tags': ['ui', 'urgent']}"
+  - id: b
+    type: transform
+    expression: "len({{a.value.tags}})"
+  - id: fin
+    type: end
+    message: "{{a.value.categorie}} / {{a.value.tags.1}} / {{b}}"
+""", encoding="utf-8")
+            engine = WorkflowEngine(str(path), event_callback=lambda ev: None)
+            engine.run()
+        # dans une expression transform, la liste reste une valeur Python (pas du texte JSON)
+        self.assertEqual(engine.ctx["b"]["value"], 2)
+        self.assertEqual(engine.ctx["fin"]["output"], "bug / urgent / 2")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -14,6 +14,7 @@ Usage:
 """
 
 import glob
+import json
 import os
 import re
 import sys
@@ -67,20 +68,44 @@ def resolve(template, ctx: dict) -> str:
         return template
 
     def _sub(m):
-        return str(_raw_value(m.group(1).strip(), ctx))
+        return _as_text(_raw_value(m.group(1).strip(), ctx))
 
     return _VAR_RE.sub(_sub, template)
 
 
+def _as_text(value) -> str:
+    """Texte inséré dans un gabarit : un dict ou une liste devient du JSON compact
+    (lisible par un LLM ou un autre programme), le reste passe par str() comme avant."""
+    if isinstance(value, (dict, list, tuple)):
+        try:
+            return json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str)
+        except (TypeError, ValueError):
+            return str(value)
+    return str(value)
+
+
 def _raw_value(expr: str, ctx: dict):
-    """Valeur brute (objet Python) d'un {{nom}} : variable intégrée, ou champ d'une étape (« output » par défaut)."""
+    """Valeur brute (objet Python) d'un {{nom}} : variable intégrée, ou champ d'une étape (« output » par défaut).
+
+    Le chemin après l'id d'étape peut descendre dans les dictionnaires et les listes, comme
+    jsonlogic._var() : {{analyse.data.categorie}}, {{analyse.data.tags.0}}. Un chemin absent
+    donne la chaîne vide."""
     bi = _builtin(expr)
     if bi is not None:
         return bi
     parts = expr.split(".", 1)
     sid   = parts[0]
     field = parts[1] if len(parts) > 1 else "output"
-    return ctx.get(sid, {}).get(field, "")
+    result = ctx.get(sid, {})
+    if not isinstance(result, dict):
+        return ""
+    if field in result:                  # champ direct, y compris un nom qui contiendrait un point
+        return result[field]
+    value = jsonlogic._var(result, field, _ABSENT)
+    return "" if value is _ABSENT else value
+
+
+_ABSENT = object()
 
 
 def resolve_expr(expression, ctx: dict):

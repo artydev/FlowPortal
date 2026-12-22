@@ -387,6 +387,23 @@ Chaque nœud renvoie au moins `output` et `status`. Champs propres à chaque nœ
 | `agent` | `thoughts` |
 | `transform` | `value` (valeur Python brute) |
 
+Un gabarit peut descendre dans un champ qui contient un dictionnaire ou une liste : on enchaîne les clés et les
+index de liste (à partir de 0) avec des points, comme `{"var": "…"}` dans `next_if`.
+
+```yaml
+- id: analyse
+  type: transform
+  expression: "{'categorie': 'bug', 'tags': ['ui', 'urgent']}"
+- id: resume
+  type: log
+  message: "{{analyse.value.categorie}} ({{analyse.value.tags.0}})"   # bug (ui)
+```
+
+- Un chemin absent (clé ou index qui n'existe pas) donne une chaîne vide, comme un champ absent.
+- Dans un texte (`message`, `prompt`, `cmd`…), un dictionnaire ou une liste est rendu en JSON compact :
+  `{{analyse.value.tags}}` donne `["ui","urgent"]`. Les nombres et les textes sont rendus comme avant.
+- Dans `skip_if` et `transform`, la valeur reste une valeur Python : `len({{analyse.value.tags}})` vaut `2`.
+
 ### `skip_if`
 
 Toute étape peut être ignorée selon une condition :

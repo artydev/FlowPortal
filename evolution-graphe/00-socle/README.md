@@ -23,7 +23,7 @@ aucune étape
 | # | Sous-étape | Tests | Statut |
 | --- | --- | --- | --- |
 | 01 | [Tests de non-régression du moteur actuel](01-non-regression/README.md) | 4 | fait |
-| 02 | [Gabarits sur des chemins imbriqués](02-chemins-imbriques/README.md) | 5 | à faire |
+| 02 | [Gabarits sur des chemins imbriqués](02-chemins-imbriques/README.md) | 5 | fait |
 | 03 | [run() renvoie un résultat](03-resultat-run/README.md) | 3 | à faire |
 
 Lancer tous les tests de l'étape :

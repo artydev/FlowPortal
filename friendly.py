@@ -16,6 +16,7 @@ STEP_KINDS = {
     "user_input": ("✍️", "Vous pose une question"), "mcp_call": ("🔌", "Utilise un outil"),
     "mcp_tools": ("🔌", "Utilise un outil"), "log": ("📄", "Note un message"), "end": ("✅", "Fin"),
     "transform": ("🔄", "Met en forme"), "workflow": ("🧩", "Lance un autre workflow"),
+    "route": ("🔀", "Choisit la suite (IA)"),
 }
 
 

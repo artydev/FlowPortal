@@ -29,6 +29,7 @@ except ImportError:
     sys.exit(1)
 
 from nodes import REGISTRY
+from nodes.route_node import branche_par_defaut
 import schema
 import etat
 import jsonlogic
@@ -345,6 +346,10 @@ class WorkflowEngine:
             return step.get("on_approve") if answer == "approved" \
                    else step.get("on_reject")
 
+        # Étape route : le choix de CSAgent ; sans choix (étape sautée, erreur tolérée), la branche par défaut
+        if stype == "route":
+            return result.get("choix") or branche_par_defaut(step)
+
         # Conditional routing (JsonLogic) : première branche vraie ; sans « when » = branche par défaut.
         # Aucune branche ne convient -> on retombe sur next / l'ordre de la liste.
         for i, branch in enumerate(step.get("next_if") or []):
@@ -574,8 +579,11 @@ class WorkflowEngine:
                 if len(raw) > 120:
                     prev += "…"
                 print(c(GRN, f"  ✓  {prev}"))
-                self._emit({"type": "step_done", "step_id": sid, "output": raw,
-                            "duration": dur, "returncode": result.get("returncode")})
+                fin = {"type": "step_done", "step_id": sid, "output": raw,
+                       "duration": dur, "returncode": result.get("returncode")}
+                if stype == "route":
+                    fin["raison"] = result["raison"]
+                self._emit(fin)
 
             current_id = self._next_id(step, result)
 

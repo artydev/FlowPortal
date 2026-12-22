@@ -92,6 +92,7 @@ _JSON_TYPES = {
     "output_schema":     "object",
     "inputs":            "object",
     "set":               "object",
+    "choices":           "object",
 }
 
 _VAR_RE = re.compile(r"\{\{(.+?)\}\}")      # même motif que le moteur

@@ -24,7 +24,7 @@ répondre que par l'un des `choices` déclarés. Toute réponse hors liste mène
 
 | # | Sous-étape | Tests | Statut |
 | --- | --- | --- | --- |
-| 01 | [Le choix du LLM détermine l'étape suivante](01-choix/README.md) | 2 | à faire |
+| 01 | [Le choix du LLM détermine l'étape suivante](01-choix/README.md) | 2 | fait |
 | 02 | [Réponse hors liste : branche par défaut](02-hors-liste/README.md) | 2 | à faire |
 | 03 | [Question envoyée au LLM](03-consigne/README.md) | 1 | à faire |
 | 04 | [Validation par schema.py](04-schema/README.md) | 4 | à faire |

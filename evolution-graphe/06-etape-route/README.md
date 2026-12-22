@@ -28,7 +28,7 @@ répondre que par l'un des `choices` déclarés. Toute réponse hors liste mène
 | 02 | [Réponse hors liste : branche par défaut](02-hors-liste/README.md) | 2 | fait |
 | 03 | [Question envoyée au LLM](03-consigne/README.md) | 1 | fait |
 | 04 | [Validation par schema.py](04-schema/README.md) | 4 | fait |
-| 05 | [Arêtes route dans la vue graphe](05-graphe/README.md) | 1 | à faire |
+| 05 | [Arêtes route dans la vue graphe](05-graphe/README.md) | 1 | fait |
 
 Lancer tous les tests de l'étape :
 

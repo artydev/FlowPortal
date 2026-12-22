@@ -406,6 +406,8 @@ class WorkflowEngine:
                          "description": s.get("description", ""),
                          "next": s.get("next"),
                          "next_if": s.get("next_if"),
+                         "choices": s.get("choices"),
+                         "default": s.get("default"),
                          "on_approve": s.get("on_approve"),
                          "on_reject": s.get("on_reject")}
                         for i, s in enumerate(steps)

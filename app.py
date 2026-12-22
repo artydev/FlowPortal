@@ -184,6 +184,8 @@ def load_workflow(path: str) -> dict:
                 "message":     step.get("message", ""),
                 "next":        step.get("next", ""),
                 "next_if":     step.get("next_if"),            # branches, pour le graphe de l'interface classique
+                "choices":     step.get("choices"),            # branches d'une étape route, pour la même raison
+                "default":     step.get("default"),
                 "on_approve":  step.get("on_approve", ""),
                 "on_reject":   step.get("on_reject", ""),
                 "skip_if":     step.get("skip_if", ""),

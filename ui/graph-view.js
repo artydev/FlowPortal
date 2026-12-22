@@ -62,8 +62,9 @@ function graphNodeSvg(node, box, { inLoop, visits }) {
  * @param {object} graph      résultat de `Portal.graph` : { nodes, edges, cycles }
  * @param {object} stepStates { id d'étape: "run" | "ok" | "err" | "wait" | "skip" | "stop" }
  * @param {string[]} path     chemin d'un lancement passé : ses flèches sont surlignées, le reste s'efface
+ * @param {object[]} steps    étapes de ce lancement : la raison d'un choix (étape route) s'affiche au survol de sa flèche
  */
-function renderGraph(container, graph, stepStates, path) {
+function renderGraph(container, graph, stepStates, path, steps = []) {
   const layout = layoutGraph(graph),
     nodesById = new Map(graph.nodes.map((node) => [node.id, node])),
     loopOf = new Map(graph.cycles.flatMap((ids, i) => ids.map((id) => [id, i]))),
@@ -73,16 +74,21 @@ function renderGraph(container, graph, stepStates, path) {
   const edges = layout.edges.map((edge) => {
     const [x, y] = edge.arrow,
       inLoop = loopOf.has(edge.from) && loopOf.get(edge.from) === loopOf.get(edge.to),
-      isTaken = taken && taken.some(([from, to]) => from == edge.from && to == edge.to);
+      isTaken = taken && taken.some(([from, to]) => from == edge.from && to == edge.to),
+      reasons =
+        edge.kinds.includes("route")
+          ? describeRouteReasons(steps.find((step) => step.id == edge.from), edge.to)
+          : [];
     return {
       isTaken,
       svg: html`
         <g class="graph-edge${inLoop ? " is-loop" : ""}${taken ? (isTaken ? " is-path" : " is-off") : ""}">
+          ${reasons.length ? html`<title>${reasons.join("\n")}</title><path class="graph-edge-hover" d="${edge.path}"/>` : ""}
           <path class="graph-edge-line" d="${edge.path}"/>
           <path class="graph-edge-arrow" d="M${x},${y} l-5,-9 h10 Z"/>
           ${
             edge.label
-              ? html`<g><title>${edge.label.full}</title><rect x="${edge.label.x}" y="${edge.label.y}" width="${edge.label.width}" height="${edge.label.height}" rx="5"/><text x="${edge.label.x + edge.label.width / 2}" y="${edge.label.y + edge.label.height / 2 + 4}">${edge.label.text}</text></g>`
+              ? html`<g><title>${[edge.label.full, ...reasons].join("\n")}</title><rect x="${edge.label.x}" y="${edge.label.y}" width="${edge.label.width}" height="${edge.label.height}" rx="5"/><text x="${edge.label.x + edge.label.width / 2}" y="${edge.label.y + edge.label.height / 2 + 4}">${edge.label.text}</text></g>`
               : ""
           }
         </g>
@@ -166,5 +172,5 @@ async function renderRunGraph(container, run) {
     ${run.path ? html`<p class="hint-text">Chemin parcouru : ${formatPath(run.path)}</p>` : html`<p class="hint-text">Ce lancement date d'avant l'enregistrement du chemin : seul l'état des étapes est affiché.</p>`}
     <div id="run-graph"></div>
   `;
-  renderGraph($("#run-graph"), result, stepStates, run.path);
+  renderGraph($("#run-graph"), result, stepStates, run.path, run.steps);
 }

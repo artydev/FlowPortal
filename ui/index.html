@@ -467,6 +467,11 @@ function successors(steps, i) {
     if (s.on_reject && ids.has(s.on_reject))   out.push({ to: s.on_reject,  kind: 'reject' });
     return out;
   }
+  if (s.type === 'route') {
+    const targets = [...Object.keys(s.choices || {}), s.default];
+    for (const to of new Set(targets)) if (to && ids.has(to)) out.push({ to, kind: 'next' });
+    return out;
+  }
   for (const b of Array.isArray(s.next_if) ? s.next_if : []) {
     if (b && b.goto && ids.has(b.goto) && !out.some(e => e.to === b.goto)) out.push({ to: b.goto, kind: 'next' });
     if (b && !('when' in b)) return out;       // branche par défaut : la suite du fichier n'est jamais atteinte
@@ -783,7 +788,7 @@ const store = {
         store.setStatus(ev.step_id, 'ok');
         store.outputs[ev.step_id] = { output: ev.output || '', duration: ev.duration, returncode: ev.returncode };
         store.note(ev.step_id, `Terminée${dur}${code}`);
-        store.log('step', `✓ ${ev.step_id}${dur}${code}${body}`);
+        store.log('step', `✓ ${ev.step_id}${dur}${code}${body}` + (ev.raison ? `\n  raison : ${ev.raison}` : ''));
         break;
       case 'step_error':
         store.setStatus(ev.step_id, 'error');

@@ -95,6 +95,9 @@ _JSON_TYPES = {
     "choices":           "object",
 }
 
+# Types d'étape qui interrogent CSAgent : coût, boucles à borner, étiquette « CSAgent » du portail
+TYPES_CSAGENT = ("agent", "route")
+
 _VAR_RE = re.compile(r"\{\{(.+?)\}\}")      # même motif que le moteur
 
 
@@ -125,7 +128,7 @@ def aretes(steps: list) -> list:
 
     label : texte à afficher sur l'arête (règle résumée, « sinon », « approuvé »…), vide si la suite est simple.
     kind : next | sequence (étape suivante de la liste) | condition (branche de next_if) |
-    approve | reject | max_visits (sortie on_max_visits). Suit les règles de WorkflowEngine._next_id ;
+    approve | reject | route (choix d'une étape route) | max_visits (sortie on_max_visits). Suit les règles de WorkflowEngine._next_id ;
     une cible inexistante est ignorée (check() la signale)."""
     steps = [s for s in steps if isinstance(s, dict)]
     ids = [s.get("id") for s in steps]
@@ -144,6 +147,14 @@ def aretes(steps: list) -> list:
         if stype == "human_approval":
             add(sid, step.get("on_approve"), "approve", "approuvé")
             add(sid, step.get("on_reject"), "reject", "refusé")
+            continue
+        if stype == "route":
+            choices = step.get("choices")
+            choices = choices if isinstance(choices, dict) else {}
+            for choix, description in choices.items():
+                add(sid, choix, "route", "" if description is None else str(description))
+            if step.get("default") not in list(choices):
+                add(sid, step.get("default"), "route", "par défaut")
             continue
         branches = step.get("next_if")
         branches = [b for b in branches if isinstance(b, dict)] if isinstance(branches, list) else []
@@ -451,9 +462,9 @@ def check(text: str) -> list:
     if not any(level == "error" for level, _, _ in issues):      # graphe fiable seulement sans erreur
         for boucle in cycles_sans_limite(steps):
             for i, step in enumerate(steps):
-                if step.get("type") == "agent" and step.get("id") in boucle and "max_visits" not in step:
+                if step.get("type") in TYPES_CSAGENT and step.get("id") in boucle and "max_visits" not in step:
                     add("warn", pos["steps"][i].get("_start"),
-                        f"étape « {step['id']} » (agent) : dans un cycle sans limite ({', '.join(boucle)}), "
+                        f"étape « {step['id']} » ({step['type']}) : dans un cycle sans limite ({', '.join(boucle)}), "
                         f"CSAgent peut être appelé des centaines de fois ; ajoutez « max_visits »")
 
     issues.sort(key=lambda x: (x[1] is None, x[1] or 0))
@@ -553,7 +564,7 @@ def check_sous_workflows(text: str, dossier, fichier=None) -> list:
                                f"{label} : l'entrée « {nom} » n'est pas déclarée dans {chemin.name}, elle sera ignorée"
                                f"{_suggest(nom, entrees)}"))
         if step.get("id") in sans_limite and "max_visits" not in step and \
-                any(s.get("type") == "agent" for s in etapes_incluses(enfant, chemin.parent)):
+                any(s.get("type") in TYPES_CSAGENT for s in etapes_incluses(enfant, chemin.parent)):
             issues.append(("warn", pos[i].get("_start"),
                            f"{label} : {chemin.name} appelle CSAgent et cette étape est dans un cycle sans limite ; "
                            f"ajoutez « max_visits »"))

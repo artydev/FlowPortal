@@ -19,6 +19,7 @@ if str(ROOT) not in sys.path:
 
 import engine  # noqa: E402
 import friendly  # noqa: E402
+import portal  # noqa: E402
 import schema  # noqa: E402
 import sortie_structuree  # noqa: E402
 
@@ -257,6 +258,48 @@ class ControleTests(unittest.TestCase):
                      for v in schema.json_schema()["properties"]["steps"]["items"]["oneOf"]}
         self.assertEqual(variantes["route"]["properties"]["choices"]["type"], "object")
         self.assertLessEqual({"question", "choices"}, set(variantes["route"]["required"]))
+
+
+class GrapheTests(AvecFauxCSAgent):
+    """06.05 : arêtes, boucles, étiquettes et historique."""
+
+    ETAPES = [{"id": "r", "type": "route", "choices": {"a": "premier", "b": None, "zz": "absent"}, "default": "c"},
+              {"id": "a", "type": "log", "next": "r"}, {"id": "b", "type": "end"}, {"id": "c", "type": "end"}]
+
+    def test_aretes(self):
+        self.assertEqual([(e["to"], e["kind"], e["label"]) for e in schema.aretes(self.ETAPES) if e["from"] == "r"],
+                         [("a", "route", "premier"), ("b", "route", ""), ("c", "route", "par défaut")])
+        for choices in (None, ["a"], "a"):                                    # fichier en erreur : pas de plantage
+            self.assertEqual(schema.aretes([{**self.ETAPES[0], "choices": choices, "default": ["a"]}]), [])
+
+    def test_route_dans_une_boucle_sans_limite(self):
+        texte = ("name: t\nsteps:\n  - id: r\n    type: route\n    question: q\n    default: fin\n{}"
+                 "    choices: {{suite: x, fin: y}}\n  - id: suite\n    type: log\n    message: m\n    next: r\n"
+                 "  - id: fin\n    type: end\n")
+        self.assertIn("« r » (route) : dans un cycle sans limite (r, suite)", schema.check(texte.format(""))[0][2])
+        self.assertEqual(schema.check(texte.format("    max_visits: 3\n")), [])
+
+    def test_portail(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            p = portal.Portal(ROOT / "workflows", Path(dossier) / "runs.jsonl", base_dir=ROOT)
+            g = p.graph("tri_demandes.yaml")
+            self.assertEqual([n["shape"] for n in g["nodes"]], ["decision", "step", "step", "step", "end"])
+            self.assertEqual(sum(e["kind"] == "route" for e in g["edges"]), 3)
+            self.assertTrue(p.card("tri_demandes.yaml")["tags"]["agent"])
+
+            rec = p.recorder("tri_demandes.yaml")
+            rec.on_event({"type": "workflow_start", "steps": [{"id": "r", "type": "route"}, {"id": "a", "type": "log"}]})
+            for choix, raison in (("a", "une procédure"), ("r", "à revoir")):
+                rec.on_event({"type": "step_start", "step_id": "r"})
+                rec.on_event({"type": "step_done", "step_id": "r", "output": choix, "raison": raison})
+            etapes = rec.finish()["steps"]
+        self.assertEqual(etapes[0]["routes"], [{"choix": "a", "raison": "une procédure"}, {"choix": "r", "raison": "à revoir"}])
+        self.assertNotIn("routes", etapes[1])
+
+    def test_l_interface_recoit_les_choix(self):
+        self.lancer(reponse("doc"))
+        route = self.evenements[0]["steps"][0]
+        self.assertEqual((list(route["choices"]), route["default"]), (["doc", "code", "humain"], "humain"))
 
 
 class ExempleTests(AvecFauxCSAgent):

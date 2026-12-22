@@ -39,5 +39,8 @@ def workflow(params: dict) -> dict:
     chemin = chemin_enfant(params.get("path", ""), moteur.path.parent)
     enfant = moteur.sous_moteur(chemin, params.get("inputs") or {}, params["_step_id"])
     resultat = enfant.run()
-    return {"output": resultat["message"], "steps": resultat["ctx"],
+    message = resultat["message"]
+    if resultat["status"] == "error" and resultat["step_id"] is None:
+        message = f"{chemin.name} : {message}"    # refusé avant sa première étape : le numéro de ligne est le sien
+    return {"output": message, "steps": resultat["ctx"],
             "status": "ok" if resultat["status"] == "done" else "error"}

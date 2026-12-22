@@ -246,5 +246,54 @@ class ServeurMcpTests(Base):
         self.assertIn("appel/salut", [e["id"] for e in s["steps"]])
 
 
+class ErreursTests(Base):
+    """04.03 : erreur dans l'enfant."""
+
+    CASSE = "name: e\nsteps:\n  - id: avant\n    type: transform\n    expression: \"'lu'\"\n" \
+            "  - id: casse\n    type: python\n    code: \"import sys; print('disque plein'); sys.exit(2)\"\n"
+
+    def test_le_parent_s_arrete_avec_le_message_de_l_enfant(self):
+        self.ecrire({"p.yaml": PARENT, "enfant.yaml": self.CASSE})
+        _, ev, r = self.lancer("p.yaml")
+        self.assertEqual((r["status"], r["message"], r["step_id"]), ("error", "disque plein", "appel"))
+        self.assertNotIn("fin", self.demarrees(ev))
+
+    def test_continue_on_error_garde_les_etapes_faites(self):
+        parent = PARENT.replace("path: enfant.yaml", "path: enfant.yaml\n    continue_on_error: true") \
+                       .replace("appel.steps.salut", "appel.steps.avant")
+        self.ecrire({"p.yaml": parent, "enfant.yaml": self.CASSE})
+        moteur, ev, r = self.lancer("p.yaml")
+        self.assertEqual((r["status"], r["message"]), ("done", "disque plein / lu"))
+        self.assertEqual(moteur.ctx["appel"]["status"], "error")
+        self.assertNotIn("workflow_error", [e["type"] for e in ev])
+
+    def test_routage_sur_le_statut(self):
+        parent = """
+name: p
+steps:
+  - id: appel
+    type: workflow
+    path: enfant.yaml
+    continue_on_error: true
+    next_if:
+      - when: {"==": [{"var": "appel.status"}, "error"]}
+        goto: secours
+  - id: fin
+    type: end
+    message: normal
+  - id: secours
+    type: end
+    message: secours
+"""
+        self.ecrire({"p.yaml": parent, "enfant.yaml": self.CASSE})
+        self.assertEqual(self.lancer("p.yaml")[2]["message"], "secours")
+
+    def test_enfant_refuse_par_le_controle(self):
+        self.ecrire({"p.yaml": PARENT, "enfant.yaml": "name: e\nsteps:\n  - id: a\n    type: inconnu\n"})
+        r = self.lancer("p.yaml")[2]
+        self.assertEqual(r["status"], "error")
+        self.assertTrue(r["message"].startswith("enfant.yaml : Workflow non exécuté : ligne 4"), r["message"])
+
+
 if __name__ == "__main__":
     unittest.main()

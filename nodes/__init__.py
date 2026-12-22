@@ -38,4 +38,5 @@ from . import (   # noqa: E402, F401
     human_approval_node,
     user_input_node,
     mcp_node,
+    workflow_node,
 )

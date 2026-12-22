@@ -25,7 +25,7 @@ et son `ctx` est lisible par `{{appel.steps.<id>.output}}`.
 
 | # | Sous-étape | Tests | Statut |
 | --- | --- | --- | --- |
-| 01 | [Nœud workflow : appel et sortie](01-noeud-workflow/README.md) | 2 | à faire |
+| 01 | [Nœud workflow : appel et sortie](01-noeud-workflow/README.md) | 2 | fait |
 | 02 | [Événements de l'enfant transmis au parent](02-evenements/README.md) | 2 | à faire |
 | 03 | [Erreur dans l'enfant](03-erreurs-enfant/README.md) | 2 | à faire |
 | 04 | [Garde-fous : appels circulaires, profondeur, fichier absent](04-garde-fous/README.md) | 3 | à faire |

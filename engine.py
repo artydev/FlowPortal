@@ -163,7 +163,8 @@ class WorkflowEngine:
                  input_wait=None,
                  inputs: dict | None = None,
                  cancel=None,
-                 sandbox_roots=None):
+                 sandbox_roots=None,
+                 _parent=None):
         """
         event_callback : callable(event: dict) — UI event bus (optional)
         approval_wait  : callable() -> str — blocks until human approves/rejects;
@@ -177,12 +178,14 @@ class WorkflowEngine:
                          ne peuvent lire ou écrire que dedans
         cancel         : threading.Event — s'il est levé, le workflow s'arrête (avant l'étape suivante, ou tout
                          de suite pour une étape shell / python / agent en cours)
+        _parent        : WorkflowEngine — moteur appelant, pour un sous-workflow (voir sous_moteur)
         """
         path = Path(workflow_path)
         if not path.exists():
             print(c(RED, f"\n  Workflow not found: {workflow_path}\n"))
             sys.exit(1)
         self.path = path
+        self._parent = _parent
         self._text = path.read_text(encoding="utf-8")
         self.wf = yaml.safe_load(self._text)
 
@@ -204,6 +207,11 @@ class WorkflowEngine:
             if inputs and k in inputs:
                 v = inputs[k]
             self.ctx[k] = {"output": str(v), "value": v}
+
+    def sous_moteur(self, chemin, inputs: dict, step_id: str) -> "WorkflowEngine":
+        """Moteur d'un sous-workflow appelé par l'étape `step_id` : il partage les rappels de ce moteur."""
+        return WorkflowEngine(str(chemin), approval_wait=self._approval_wait, input_wait=self._input_wait,
+                              inputs=inputs, cancel=self._cancel, sandbox_roots=self._sandbox_roots, _parent=self)
 
     # ── event helper ──────────────────────────────────────────────────────────
     def _emit(self, event: dict):
@@ -271,11 +279,12 @@ class WorkflowEngine:
         try:
             return self._run()
         finally:
-            try:                                  # ferme les serveurs MCP ouverts par ce workflow
-                import mcp_client
-                mcp_client.close_all()
-            except Exception:
-                pass
+            if self._parent is None:              # un sous-workflow laisse ouverts les serveurs MCP de son parent
+                try:                              # ferme les serveurs MCP ouverts par ce workflow
+                    import mcp_client
+                    mcp_client.close_all()
+                except Exception:
+                    pass
 
     def _result(self, status: str, message: str = "", step_id: str | None = None) -> dict:
         return {"status": status, "message": message, "step_id": step_id, "ctx": self.ctx}
@@ -418,6 +427,8 @@ class WorkflowEngine:
             if self._cancel is not None:
                 params["_cancel"] = self._cancel
             params["_step_id"] = sid
+            if stype == "workflow":
+                params["_engine"] = self
 
             handler = REGISTRY.get(stype)
             if handler is None:

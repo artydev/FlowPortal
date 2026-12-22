@@ -1,6 +1,6 @@
 # 03.03 · next_if transmis au démarrage
 
-Étape : [03 · Vue graphe dans le portail](../README.md) · statut : à faire
+Étape : [03 · Vue graphe dans le portail](../README.md) · statut : fait
 
 ## Objectif
 
@@ -27,4 +27,12 @@ python evolution-graphe/lancer_tests.py 03-vue-graphe/03-evenement-demarrage
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-22)
+
+- `workflow_start` porte `next_if` (`None` quand l'étape n'en a pas) ; `RunRecorder.on_event` ignore la clé.
+- L'interface classique ne lit pas ses étapes dans cet événement mais par `app.load_workflow()`, qui ne donnait pas
+  `next_if` : son graphe ignorait donc les branches. C'est corrigé, et elle ne dessine plus l'étape suivante du
+  fichier quand une branche par défaut l'exclut.
+- 2 tests ajoutés : `tests/test_engine.py` et `tests/test_app_portal.py`.

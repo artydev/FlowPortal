@@ -155,6 +155,12 @@ class AppPortalTests(unittest.TestCase):
         self.assertEqual([c["filename"] for c in data["cards"]], ["mini.yaml"])
         self.assertFalse(data["busy"])
 
+    def test_load_workflow_transmet_next_if(self):
+        path = ROOT / "workflows" / "demo_routing.yaml"
+        steps = {s["id"]: s for s in self.app.load_workflow(str(path))["steps"]}
+        self.assertEqual([b["goto"] for b in steps["statut"]["next_if"]], ["escalade", "surveiller", "fin"])
+        self.assertIsNone(steps["fin"]["next_if"])
+
     def test_portal_run_with_inputs_is_recorded(self):
         res = self.app.portal_run("mini.yaml", {"nom": "Salvatore", "inconnu": "x"})
         self.assertTrue(res["ok"], res)

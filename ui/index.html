@@ -467,9 +467,10 @@ function successors(steps, i) {
     if (s.on_reject && ids.has(s.on_reject))   out.push({ to: s.on_reject,  kind: 'reject' });
     return out;
   }
-  (Array.isArray(s.next_if) ? s.next_if : []).forEach(b => {
+  for (const b of Array.isArray(s.next_if) ? s.next_if : []) {
     if (b && b.goto && ids.has(b.goto) && !out.some(e => e.to === b.goto)) out.push({ to: b.goto, kind: 'next' });
-  });
+    if (b && !('when' in b)) return out;       // branche par défaut : la suite du fichier n'est jamais atteinte
+  }
   const nx = s.next || (steps[i + 1] && steps[i + 1].id);
   if (nx && ids.has(nx) && !out.some(e => e.to === nx)) out.push({ to: nx, kind: 'next' });
   return out;

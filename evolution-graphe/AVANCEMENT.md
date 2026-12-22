@@ -55,7 +55,7 @@ flowchart LR
 | 00 | [Socle commun](00-socle/README.md) | prérequis | Phase 0 | — | 3/3 | 12 | fait |
 | 01 | [Limite de passages par étape (max_visits)](01-max-visits/README.md) | P1 | Phase 1 | 00 | 5/5 | 15 | fait |
 | 02 | [Sortie structurée de l'étape agent (output_schema)](02-sortie-structuree/README.md) | P2 | Phase 1 | 00 | 6/6 | 22 | fait |
-| 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 2/5 | 12 | en cours |
+| 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 3/5 | 12 | en cours |
 | 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 0/6 | 13 | à faire |
 | 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 0/6 | 15 | à faire |
 | 06 | [Étape route : le LLM choisit parmi des branches déclarées](06-etape-route/README.md) | P8 | Phase 2 | 02, 03 | 0/5 | 10 | à faire |
@@ -121,7 +121,7 @@ Rendre le graphe visible : un onglet **Graphe** dans le panneau d'un workflow, g
 
 - [x] [03.01 Portal.graph(nom) : nœuds et arêtes](03-vue-graphe/01-api-graphe/README.md) · 5 tests
 - [x] [03.02 Cycles et limites](03-vue-graphe/02-cycles/README.md) · 3 tests
-- [ ] [03.03 next_if transmis au démarrage](03-vue-graphe/03-evenement-demarrage/README.md) · 1 tests
+- [x] [03.03 next_if transmis au démarrage](03-vue-graphe/03-evenement-demarrage/README.md) · 1 tests
 - [ ] [03.04 Chemin parcouru enregistré dans l'historique](03-vue-graphe/04-chemin-parcouru/README.md) · 1 tests
 - [ ] [03.05 Onglet Graphe dans ui/portal.html](03-vue-graphe/05-rendu-ui/README.md) · 2 tests + manuel
 
@@ -232,6 +232,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 02 | Étape terminée : 22/22 dans `lancer_tests.py 02-sortie-structuree`, 451/451 dans la suite existante, `engine.py --check` sans erreur sur les 36 workflows. Démo réussie avec le vrai CSAgent (`deepseek-v4-flash`). Rapport : [02-sortie-structuree/RAPPORT.md](02-sortie-structuree/RAPPORT.md). | Claude |
 | 2026-12-22 | 03.01 | `Portal.graph(nom)` renvoie les nœuds et les arêtes d'un workflow ; `schema.aretes()` porte maintenant un libellé, écrit par `jsonlogic.resume()` pour les règles. 9 tests ajoutés (460 verts). | Claude |
 | 2026-12-22 | 03.02 | `Portal.graph()` liste les boucles (`cycles`) et porte `max_visits` sur chaque nœud. 2 tests ajoutés (462 verts). | Claude |
+| 2026-12-22 | 03.03 | `workflow_start` transmet `next_if`. L'interface classique, qui lit ses étapes par `load_workflow`, le reçoit aussi et dessine les branches. 2 tests ajoutés (464 verts). | Claude |
 
 ## Contenu du dossier
 

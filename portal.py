@@ -32,6 +32,7 @@ import yaml
 import sandbox
 import schema
 from friendly import CATEGORY_ICONS, explain_failure, friendly_title, step_kind
+from nodes.workflow_node import chemin_enfant
 
 _VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD", re.I)
@@ -252,6 +253,23 @@ class RunRecorder:
         self._inputs = {k: ("***" if _SECRET_NAME.search(str(k)) else clip(v, 500))
                         for k, v in (inputs or {}).items()}
 
+    def _add_children(self, sid: str, steps: list) -> None:
+        """Un sous-workflow démarre : ses étapes sont rangées dans `children` de l'étape qui l'appelle, avec un id
+        « appel/salut ». Un nouveau passage dans une boucle remplace les étapes du passage précédent."""
+        parent = self._by_id.get(sid)
+        if parent is None:
+            return
+        for old in [k for k in self._by_id if str(k).startswith(f"{sid}/")]:
+            del self._by_id[old]
+        parent["children"] = [self._new_step(s, f"{sid}/") for s in steps]
+        self._by_id.update((s["id"], s) for s in parent["children"])
+
+    @staticmethod
+    def _new_step(s: dict, prefix: str = "") -> dict:
+        sid = f"{prefix}{s.get('id')}" if prefix else s.get("id")
+        return {"id": sid, "type": s.get("type"), "label": s.get("description") or s.get("id"),
+                **step_kind(str(s.get("type") or "")), "status": "pending", "duration": 0.0, "output": ""}
+
     def on_event(self, ev: dict) -> None:
         if not isinstance(ev, dict):
             return
@@ -259,16 +277,15 @@ class RunRecorder:
         with self._lock:
             if kind == "workflow_start":
                 self._name = ev.get("name") or self._name
-                self._steps = [{"id": s.get("id"), "type": s.get("type"),
-                                "label": s.get("description") or s.get("id"), **step_kind(str(s.get("type") or "")),
-                                "status": "pending", "duration": 0.0, "output": ""}
-                               for s in ev.get("steps", [])]
+                self._steps = [self._new_step(s) for s in ev.get("steps", [])]
                 self._by_id = {s["id"]: s for s in self._steps}
+            elif kind == "subworkflow_start":
+                self._add_children(sid, ev.get("steps", []))
             elif kind == "workflow_done":
                 self._done = True
             elif kind == "workflow_cancelled":
                 self._cancelled = True
-                for st in self._steps:
+                for st in self._by_id.values():        # étapes des sous-workflows comprises
                     if st["status"] == "running":
                         st["status"], st["output"] = "cancelled", "Arrêté par l'utilisateur."
             elif kind == "workflow_error":
@@ -280,7 +297,7 @@ class RunRecorder:
                 if kind == "step_start":
                     st["status"] = "running"
                     self._start[sid] = self._clock()
-                    if len(self._path) < MAX_PATH:
+                    if not ev.get("parent") and len(self._path) < MAX_PATH:
                         self._path.append(sid)
                 elif kind == "step_skip":
                     st["status"], st["output"] = "skipped", clip(ev.get("reason", ""), 300)
@@ -313,7 +330,7 @@ class RunRecorder:
                     status = "rejected" if self._rejected else "ok"
                 else:
                     status = "interrupted"
-            for s in self._steps:
+            for s in [*self._steps, *self._by_id.values()]:
                 if s["status"] in ("pending", "running"):
                     s["status"] = "notrun"
             ts = self._clock()
@@ -425,6 +442,13 @@ class Portal:
         """Dossiers autorisés pour ce workflow, ou None s'il n'est pas sous bac à sable."""
         return sandbox.roots(self.base) if self.sandboxed(filename) else None
 
+    def sandbox_roots_for(self, path: Path) -> list | None:
+        """Comme sandbox_roots, pour un sous-workflow désigné par son chemin (None hors du dossier des workflows)."""
+        try:
+            return self.sandbox_roots(path.name) if path.resolve().parent == self.dir.resolve() else None
+        except PortalError:                                     # nom de fichier hors norme : jamais un brouillon
+            return None
+
     def sandbox_issues(self, text: str) -> list:
         """Erreurs (ligne, message) pour les chemins littéraux de file_read / file_write hors de output/ et documents/."""
         try:
@@ -500,7 +524,9 @@ class Portal:
                 "cycles": schema.cycles([{"id": sid} for sid in nodes], edges)}
 
     def check_yaml(self, text: str) -> dict:
-        issues = _issues(schema.check(str(text))) + _output_warnings(str(text))
+        # un sous-workflow absent ou en erreur n'empêche pas d'enregistrer celui-ci : il bloquera son lancement (_card)
+        children = [("warn", line, msg) for _, line, msg in schema.check_sous_workflows(str(text), self.dir)]
+        issues = _issues(schema.check(str(text)) + children) + _output_warnings(str(text))
         issues.sort(key=lambda i: (i.get("line") or 0))
         return {"ok": not any(i["level"] == "error" for i in issues), "issues": issues}
 
@@ -722,9 +748,12 @@ class Portal:
             base["missing"] = ["Workflow illisible : " + base["error"]]
             return base
         steps = [s for s in (wf.get("steps") or []) if isinstance(s, dict)]
-        types = [str(s.get("type", "")) for s in steps]
         inputs = wf.get("inputs") if isinstance(wf.get("inputs"), dict) else {}
-        reqs, missing = self.requirements(steps)
+        everything = schema.etapes_incluses(wf, path.parent)       # étapes des sous-workflows comprises
+        types = [str(s.get("type", "")) for s in everything]
+        reqs, missing = self.requirements(everything)
+        missing += [msg[:1].upper() + msg[1:] + "." for level, _, msg in
+                    schema.check_sous_workflows(text, path.parent, path) if level == "error"]
         base.update({
             "name": str(wf.get("name") or path.stem), "title": title_of(wf.get("name") or path.stem),
             "summary": summary_of(wf.get("description")), "description": str(wf.get("description") or "").strip(),
@@ -792,23 +821,29 @@ class Portal:
 
     def files_written(self, filename: str, steps: list) -> list:
         """Fichiers `path:` des étapes file_write réussies (chemins sans gabarit {{ }}), avec leur taille."""
-        try:
-            wf = yaml.safe_load((self.dir / filename).read_text(encoding="utf-8")) or {}
-        except (OSError, yaml.YAMLError):
-            return []
-        ok = {s["id"] for s in steps if s.get("status") == "ok"}
-        out, seen = [], set()
-        for s in wf.get("steps") or []:
-            if not isinstance(s, dict) or s.get("type") != "file_write" or s.get("id") not in ok:
-                continue
-            p = str(s.get("path") or "")
-            if not p or "{{" in p or p in seen:
-                continue
-            seen.add(p)
+        out = []
+        for p in dict.fromkeys(self._written_paths(self.dir / filename, steps)):
             full = Path(p) if os.path.isabs(p) else self.base / p
             size = full.stat().st_size if full.is_file() else None
             out.append({"path": p, "size": size})
         return out
+
+    def _written_paths(self, path: Path, steps: list, prefix: str = ""):
+        """Chemins littéraux des file_write réussis d'un workflow, puis de ses sous-workflows (`children`)."""
+        try:
+            wf = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, yaml.YAMLError):
+            return
+        by_id = {s["id"]: s for s in steps}
+        for s in (wf.get("steps") or []) if isinstance(wf, dict) else []:
+            done = by_id.get(f"{prefix}{s.get('id')}" if prefix else s.get("id")) if isinstance(s, dict) else None
+            if done is None:
+                continue
+            p = str(s.get("path") or "")
+            if s.get("type") == "file_write" and done.get("status") == "ok" and p and "{{" not in p:
+                yield p
+            elif s.get("type") == "workflow" and done.get("children"):
+                yield from self._written_paths(chemin_enfant(p, path.parent), done["children"], f"{done['id']}/")
 
     # -- historique ---------------------------------------------------------
     def runs(self, filename: str | None = None, limit: int = 20) -> list:

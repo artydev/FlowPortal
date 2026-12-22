@@ -56,7 +56,7 @@ flowchart LR
 | 01 | [Limite de passages par étape (max_visits)](01-max-visits/README.md) | P1 | Phase 1 | 00 | 5/5 | 15 | fait |
 | 02 | [Sortie structurée de l'étape agent (output_schema)](02-sortie-structuree/README.md) | P2 | Phase 1 | 00 | 6/6 | 22 | fait |
 | 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 5/5 | 12 | fait |
-| 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 0/6 | 13 | à faire |
+| 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 6/6 | 13 | fait |
 | 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 0/6 | 15 | à faire |
 | 06 | [Étape route : le LLM choisit parmi des branches déclarées](06-etape-route/README.md) | P8 | Phase 2 | 02, 03 | 0/5 | 10 | à faire |
 | 07 | [Sauvegarde et reprise d'un lancement](07-reprise/README.md) | P4 | Phase 3 | 00, 01, 05 | 0/8 | 10 | à faire |
@@ -129,12 +129,12 @@ Rendre le graphe visible : un onglet **Graphe** dans le panneau d'un workflow, g
 
 Appeler un autre workflow comme une étape, avec ses propres entrées, pour ne plus recopier les parties communes (lecture de mails, inventaire, rapport). Le sous-workflow partage les rappels du parent (événements, validations, saisies, arrêt, bac à sable) ; sa sortie est le message de son étape `end` et son `ctx` est lisible par `{{appel.steps.<id>.output}}`.
 
-- [ ] [04.01 Nœud workflow : appel et sortie](04-sous-workflow/01-noeud-workflow/README.md) · 2 tests
-- [ ] [04.02 Événements de l'enfant transmis au parent](04-sous-workflow/02-evenements/README.md) · 2 tests
-- [ ] [04.03 Erreur dans l'enfant](04-sous-workflow/03-erreurs-enfant/README.md) · 2 tests
-- [ ] [04.04 Garde-fous : appels circulaires, profondeur, fichier absent](04-sous-workflow/04-garde-fous/README.md) · 3 tests
-- [ ] [04.05 Arrêt propagé à l'enfant](04-sous-workflow/05-annulation/README.md) · 1 tests
-- [ ] [04.06 Validation par schema.py](04-sous-workflow/06-schema/README.md) · 3 tests
+- [x] [04.01 Nœud workflow : appel et sortie](04-sous-workflow/01-noeud-workflow/README.md) · 2 tests
+- [x] [04.02 Événements de l'enfant transmis au parent](04-sous-workflow/02-evenements/README.md) · 2 tests
+- [x] [04.03 Erreur dans l'enfant](04-sous-workflow/03-erreurs-enfant/README.md) · 2 tests
+- [x] [04.04 Garde-fous : appels circulaires, profondeur, fichier absent](04-sous-workflow/04-garde-fous/README.md) · 3 tests
+- [x] [04.05 Arrêt propagé à l'enfant](04-sous-workflow/05-annulation/README.md) · 1 tests
+- [x] [04.06 Validation par schema.py](04-sous-workflow/06-schema/README.md) · 3 tests
 
 ### 05 · Variables d'état (state: et set:) (P6)
 
@@ -203,7 +203,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | D3 | Validation JSON maison ou dépendance `jsonschema` (compilation Nuitka) ? | 02.01 | validation maison (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
 | D4 | Nombre de relances d'une sortie structurée invalide (proposition : 1) | 02.05 | 1, constante `MAX_RELANCES` (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
 | D5 | Rendu de la vue graphe : SVG écrit à la main ou bibliothèque embarquée hors ligne ? | 03.05 | SVG écrit à la main, disposition isolée dans `ui/graph-layout.js` pour pouvoir passer à dagre (validé par Artydev) | 2026-12-22 |
-| D6 | Profondeur maximale des sous-workflows (proposition : 3) | 04.04 | | |
+| D6 | Profondeur maximale des sous-workflows (proposition : 3) | 04.04 | 3 niveaux sous le workflow principal, constante `MAX_PROFONDEUR` (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
 | D7 | Types d'étapes non rejouables lors d'une reprise | 07.06 | | |
 | D8 | Nombre de sauvegardes gardées (proposition : 50) | 07.08 | | |
 | D9 | L'étape `parallel` est-elle utile pour nos workflows actuels, ou reportée ? | 08 | | |
@@ -236,6 +236,13 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 03.04 | Chaque lancement enregistré porte `path`, les ids des étapes dans l'ordre de démarrage, limité à 500. 2 tests ajoutés (466 verts). | Claude |
 | 2026-12-22 | 03.05 | Onglet **Graphe** dans le panneau (suivi en direct) et dans le résultat d'un lancement (chemin parcouru), en SVG écrit à la main (D5). Disposition isolée dans `ui/graph-layout.js`. 3 tests Python (469 verts) et 11 tests JavaScript ajoutés (35 verts). | Claude |
 | 2026-12-22 | 03 | Étape terminée : 12/12 dans `lancer_tests.py 03-vue-graphe`, 469/469 dans la suite existante, 35/35 en JavaScript, `engine.py --check` sans erreur. Rendu vérifié dans Chromium. Rapport : [03-vue-graphe/RAPPORT.md](03-vue-graphe/RAPPORT.md). | Claude |
+| 2026-12-22 | 04.01 | Étape `workflow` (`nodes/workflow_node.py`) : `output` = message de `end`, `steps` = `ctx` de l'enfant. `WorkflowEngine.sous_moteur()` construit le moteur de l'enfant avec les rappels du parent. 6 tests dans le nouveau fichier `tests/test_sous_workflow.py` (475 verts). | Claude |
+| 2026-12-22 | 04.02 | `WorkflowEngine._relais()` : ids préfixés (`appel/salut`), champ `parent`, événements `subworkflow_*`. Étapes de l'enfant affichées sous l'étape appelante (portail, chat, résultat, `children` dans l'historique). 12 tests Python (487 verts) et 2 tests JavaScript (37 verts) ajoutés. | Claude |
+| 2026-12-22 | 04.03 | L'étape `workflow` est en erreur avec le message de l'enfant ; `continue_on_error` et `next_if` sur `appel.status` s'appliquent. 4 tests ajoutés (491 verts). | Claude |
+| 2026-12-22 | 04.04 | `refus()` dans `nodes/workflow_node.py` : appel circulaire, plus de 3 niveaux (D6), fichier absent ; YAML illisible signalé sans exception. Un brouillon reste sous bac à sable quand un autre workflow l'appelle. 5 tests ajoutés (496 verts). | Claude |
+| 2026-12-22 | 04.05 | L'enfant reçoit le même `threading.Event` : arrêt avant son étape suivante, script en cours interrompu, étapes marquées arrêtées dans l'historique. 2 tests ajoutés (498 verts). | Claude |
+| 2026-12-22 | 04.06 | `schema.check()` contrôle `path` et `inputs` ; `schema.check_file()`, utilisé par `--check` et le serveur MCP, ouvre les sous-workflows. Cartes du portail et refus des étapes humaines par MCP étendus aux sous-workflows. `weather-2.yaml` découpé avec `weather-ville.yaml`. Documentation et `csflow.schema.json` à jour. 9 tests ajoutés (507 verts). | Claude |
+| 2026-12-22 | 04 | Étape terminée : 13/13 dans `lancer_tests.py 04-sous-workflow`, 507/507 dans la suite existante, 37/37 en JavaScript, `engine.py --check` sans erreur sur les 37 workflows. Rendu vérifié dans Chromium. Rapport : [04-sous-workflow/RAPPORT.md](04-sous-workflow/RAPPORT.md). | Claude |
 
 ## Contenu du dossier
 

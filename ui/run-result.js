@@ -52,6 +52,42 @@ function renderRunTabs() {
   };
   renderRunTabContent();
 }
+/** Une étape du résultat, dépliable ; celles d'un sous-workflow (`children`) sont dessous, en retrait. */
+function stepResultHtml(step, maxDuration) {
+  const icon =
+      {
+        ok: "✓",
+        error: "✕",
+        skipped: "–",
+        notrun: "–",
+        rejected: "⏸",
+        cancelled: "■",
+      }[step.status] || "·",
+    emptyText =
+      step.status == "notrun"
+        ? "Non exécutée."
+        : step.status == "skipped"
+          ? "Étape ignorée (condition skip_if)."
+          : "Pas de sortie.";
+  return html`
+    <details class="step-result ${step.status}" ${step.status == "error" ? "open" : ""}>
+      <summary>
+        <span class="step-result-icon">${icon}</span>
+        <span>${step.label}<small>${step.id} · ${STEP_TYPE_LABELS[step.type] || step.type}</small></span>
+        <span class="bw">
+          <div class="step-result-time">${step.status == "notrun" || step.status == "skipped" ? "" : formatDuration(step.duration)}</div>
+          <div class="step-result-bar"><b style="width:${Math.max(3, ((+step.duration || 0) / maxDuration) * 100)}%"></b></div>
+        </span>
+      </summary>
+      ${step.output ? html`<pre>${step.output}</pre>` : html`<pre style="color:var(--mute)">${emptyText}</pre>`}
+      ${
+        step.children && step.children.length
+          ? html`<div class="step-result-children">${step.children.map((child) => stepResultHtml(child, maxDuration))}</div>`
+          : ""
+      }
+    </details>
+  `;
+}
 /**
  * Contenu de l'onglet actif. Onglet « Fichiers » : l'aperçu est chargé de façon
  * asynchrone, d'où le contrôle `tab != "files"` après l'attente (l'utilisateur a
@@ -66,7 +102,7 @@ async function renderRunTabContent() {
       0.1,
     );
   if (runDetailTab == "steps") {
-    const failedStep = run.steps.find((step) => step.status == "error");
+    const failedStep = findFailedStep(run.steps);
     const failureHtml = failedStep
       ? html`<div class="message-box" style="margin-bottom:14px"><b>L'étape « ${failedStep.id} » a échoué.</b> ${(failedStep.output || "").split("\n")[0]}</div>`
       : run.error
@@ -76,30 +112,7 @@ async function renderRunTabContent() {
       run.warnings && run.warnings.length
         ? html`<div class="message-box" style="margin-bottom:14px;color:var(--human);border-color:var(--human)">${joinHtml(run.warnings, html`<br>`)}</div>`
         : "";
-    const stepsHtml = run.steps.map(
-      (step) => html`
-        <details class="step-result ${step.status}" ${step.status == "error" ? "open" : ""}>
-          <summary>
-            <span class="step-result-icon">${
-              {
-                ok: "✓",
-                error: "✕",
-                skipped: "–",
-                notrun: "–",
-                rejected: "⏸",
-                cancelled: "■",
-              }[step.status] || "·"
-            }</span>
-            <span>${step.label}<small>${step.id} · ${STEP_TYPE_LABELS[step.type] || step.type}</small></span>
-            <span class="bw">
-              <div class="step-result-time">${step.status == "notrun" || step.status == "skipped" ? "" : formatDuration(step.duration)}</div>
-              <div class="step-result-bar"><b style="width:${Math.max(3, ((+step.duration || 0) / maxDuration) * 100)}%"></b></div>
-            </span>
-          </summary>
-          ${step.output ? html`<pre>${step.output}</pre>` : html`<pre style="color:var(--mute)">${step.status == "notrun" ? "Non exécutée." : step.status == "skipped" ? "Étape ignorée (condition skip_if)." : "Pas de sortie."}</pre>`}
-        </details>
-      `,
-    );
+    const stepsHtml = run.steps.map((step) => stepResultHtml(step, maxDuration));
     container.innerHTML = html`${failureHtml}${warningsHtml}${stepsHtml}`;
   }
   if (runDetailTab == "graph") {

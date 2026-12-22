@@ -966,6 +966,67 @@
               "prompt"
             ],
             "additionalProperties": false
+          },
+          {
+            "title": "workflow",
+            "type": "object",
+            "properties": {
+              "id": {
+                "description": "identifiant unique de l'étape ; son résultat s'utilise avec {{id.output}}"
+              },
+              "type": {
+                "const": "workflow",
+                "description": "Exécute un autre workflow comme une étape ; sortie : le message de son étape end."
+              },
+              "description": {
+                "description": "libellé affiché dans l'interface"
+              },
+              "skip_if": {
+                "description": "expression Python ; si elle est vraie, l'étape est ignorée. Ex : \"'{{statut.output}}' != 'ROUGE'\""
+              },
+              "skip_if_logic": {
+                "description": "règle JsonLogic (jsonlogic.com) ; si elle est vraie, l'étape est ignorée. Les données sont les résultats des étapes. Ex : {\"!=\": [{\"var\": \"statut.output\"}, \"ROUGE\"]}"
+              },
+              "next_if": {
+                "description": "routage JsonLogic : liste de branches {when: <règle>, goto: <id>}, la première vraie gagne ; une branche sans « when » est la branche par défaut ; aucune ne convient -> « next » ou l'étape suivante de la liste"
+              },
+              "continue_on_error": {
+                "description": "true = le workflow continue même si l'étape échoue",
+                "type": [
+                  "boolean",
+                  "string"
+                ]
+              },
+              "next": {
+                "description": "id de l'étape suivante (défaut : l'étape suivante dans la liste)"
+              },
+              "max_visits": {
+                "description": "nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}",
+                "type": "integer"
+              },
+              "on_max_visits": {
+                "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
+              "on_approve": {
+                "description": "human_approval : id de l'étape suivante si approuvé"
+              },
+              "on_reject": {
+                "description": "human_approval : id de l'étape suivante si rejeté"
+              },
+              "path": {
+                "description": "fichier du sous-workflow, relatif au dossier du workflow parent (sans {{variable}})"
+              },
+              "inputs": {
+                "description": "valeurs des entrées du sous-workflow : un dictionnaire {nom: valeur}, dont les noms sont déclarés dans son bloc « inputs »",
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "path"
+            ],
+            "additionalProperties": false
           }
         ]
       }

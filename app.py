@@ -85,6 +85,7 @@ except ImportError:
     raise
 
 from engine import WorkflowEngine
+from friendly import step_kind
 import audio_client
 import portal as _portal
 import assist as _assist
@@ -232,6 +233,8 @@ def _start_run(path: str, inputs: dict | None = None) -> dict:
                 rec.on_event(event)
             except Exception as exc:                 # l'historique ne doit jamais gêner le lancement
                 print(f"[PORTAL] enregistrement : {exc}", flush=True)
+        if event.get("type") == "subworkflow_start":       # icône et verbe, comme sur les cartes (vue simple du chat)
+            event = {**event, "steps": [{**s, **step_kind(str(s.get("type") or ""))} for s in event.get("steps", [])]}
         try:
             eel.receiveEvent(event)    # Python → JS direct
         except Exception as exc:
@@ -273,6 +276,7 @@ def _start_run(path: str, inputs: dict | None = None) -> dict:
         try:
             engine = WorkflowEngine(path,
                                     sandbox_roots=_sandbox_roots,
+                                    sandbox_for=PORTAL.sandbox_roots_for,
                                     event_callback=on_event,
                                     approval_wait=wait_approval,
                                     input_wait=wait_input,

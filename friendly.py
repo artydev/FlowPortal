@@ -15,7 +15,7 @@ STEP_KINDS = {
     "http_delete": ("🗑️", "Supprime à distance"), "human_approval": ("👤", "Vous demande de valider"),
     "user_input": ("✍️", "Vous pose une question"), "mcp_call": ("🔌", "Utilise un outil"),
     "mcp_tools": ("🔌", "Utilise un outil"), "log": ("📄", "Note un message"), "end": ("✅", "Fin"),
-    "transform": ("🔄", "Met en forme"),
+    "transform": ("🔄", "Met en forme"), "workflow": ("🧩", "Lance un autre workflow"),
 }
 
 
@@ -43,6 +43,8 @@ _PARAMS = {"path": "le fichier", "prompt": "la consigne", "url": "l'adresse", "c
 _RULES = [
     (r"pas d'« id »", ""),
     (r"paramètre obligatoire « ?(\w+) ?» manquant", "il manque {param} pour que cette étape fonctionne."),
+    (r"sous-workflow|appel circulaire", "cette étape appelle un autre workflow qui est absent, en erreur, ou qui l'appelle lui-même."),
+    (r"« inputs » doit|l'entrée « .* n'est pas déclarée", "une valeur transmise à l'autre workflow n'est pas reconnue."),
     (r"id en double", "cette étape porte le même nom interne qu'une autre : l'assistant doit en renommer une."),
     (r"« type » manquant|type « .* inconnu", "cette étape utilise une action qui n'existe pas."),
     (r"clé « .* inconnue", "un réglage de cette étape n'est pas reconnu, il sera ignoré."),

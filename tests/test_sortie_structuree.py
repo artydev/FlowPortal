@@ -91,5 +91,21 @@ class ExtraireJsonTests(unittest.TestCase):
         self._cas({"a": 1}, '```json\n{"a": 1}')
 
 
+class ConsigneTests(unittest.TestCase):
+    SCHEMA = {"type": "object", "properties": {"catégorie": {"enum": ["été"]}}}
+
+    def test_prompt_puis_schema(self):
+        t = ss.consigne("Classe ce ticket", self.SCHEMA)
+        self.assertTrue(t.startswith("Classe ce ticket\n\n"))
+        self.assertEqual(ss.extraire_json(t), self.SCHEMA)       # le schéma y figure en entier, accents lisibles
+        self.assertIn("catégorie", t)
+        self.assertNotIn("précédente", t)
+
+    def test_relance_rappelle_les_erreurs(self):
+        t = ss.consigne("Classe", self.SCHEMA, ["urgence : 7 > maximum 5", "x : champ obligatoire manquant"])
+        self.assertIn("- urgence : 7 > maximum 5\n- x : champ obligatoire manquant", t)
+        self.assertIn("ne le refais pas", t)
+
+
 if __name__ == "__main__":
     unittest.main()

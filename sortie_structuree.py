@@ -5,6 +5,7 @@ Sans dépendance externe, utilisable par tout nœud qui interroge CSAgent :
 
     valider(donnees, schema)            → liste des erreurs en français ([] si conforme)
     extraire_json(texte)                → le JSON contenu dans une réponse, None s'il n'y en a pas
+    consigne(prompt, schema, erreurs)   → le prompt suivi de la demande de répondre en JSON conforme
 
 Le schéma est un sous-ensemble de JSON Schema : type, required, properties, enum, minimum, maximum, items.
 """
@@ -146,3 +147,18 @@ def extraire_json(texte: str):
     if valeur is _ILLISIBLE:
         valeur = _dernier_objet(texte)
     return None if valeur is _ILLISIBLE else valeur
+
+
+# ── consigne ──────────────────────────────────────────────────────────────────
+def consigne(prompt: str, schema: dict, erreurs: list | None = None) -> str:
+    """Le prompt d'origine, puis la demande de répondre par un objet JSON conforme à `schema`.
+    `erreurs` (relance) : ce qui n'allait pas dans la réponse précédente."""
+    parties = [
+        prompt,
+        "Ta réponse finale doit être un seul objet JSON, dans un bloc ```json, sans texte autour, conforme à ce schéma :",
+        "```json\n" + json.dumps(schema, ensure_ascii=False, indent=2, default=str) + "\n```",
+    ]
+    if erreurs:
+        parties.append("Ta réponse précédente n'était pas conforme :\n" + "\n".join(f"- {e}" for e in erreurs)
+                       + "\nSi le travail demandé est déjà fait, ne le refais pas : corrige seulement la réponse JSON.")
+    return "\n\n".join(parties)

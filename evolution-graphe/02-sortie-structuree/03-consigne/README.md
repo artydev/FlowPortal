@@ -1,6 +1,6 @@
 # 02.03 · Consigne ajoutée au prompt
 
-Étape : [02 · Sortie structurée de l'étape agent (output_schema)](../README.md) · statut : à faire
+Étape : [02 · Sortie structurée de l'étape agent (output_schema)](../README.md) · statut : fait
 
 ## Objectif
 
@@ -29,4 +29,12 @@ python evolution-graphe/lancer_tests.py 02-sortie-structuree/03-consigne
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-22)
+
+- Le prompt reste en tête, inchangé ; suivent la demande d'un seul objet JSON dans un bloc ```json et le
+  schéma indenté (accents lisibles).
+- En relance, les erreurs sont listées et CSAgent est prié de ne pas refaire un travail déjà fait
+  (fichiers écrits, commandes lancées), seulement de corriger sa réponse.
+- 2 tests ajoutés (classe `ConsigneTests`).

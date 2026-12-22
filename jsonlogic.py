@@ -120,6 +120,21 @@ def apply(rule, data=None):
     return _OPS[op](*args)
 
 
+def variables(rule) -> list:
+    """Chemins lus par une règle, sans l'évaluer : {"==": [{"var": "a.output"}, 1]} → ["a.output"]."""
+    if isinstance(rule, (list, tuple)):
+        return [chemin for r in rule for chemin in variables(r)]
+    if not isinstance(rule, dict):
+        return []
+    out = []
+    for op, values in rule.items():
+        premier = values[0] if isinstance(values, (list, tuple)) and values else values
+        if op == "var" and isinstance(premier, str):
+            out.append(premier)
+        out += variables(values)
+    return out
+
+
 # ── lecture d'une règle par un humain (libellés de la vue graphe) ─────────────
 _INFIXES = {"==": "=", "===": "=", "!=": "≠", "!==": "≠", ">": ">", ">=": "≥", "<": "<", "<=": "≤",
             "in": "dans", "and": "et", "or": "ou", "+": "+", "-": "-", "*": "×", "/": "/", "%": "%"}

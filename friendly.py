@@ -45,6 +45,7 @@ _RULES = [
     (r"paramètre obligatoire « ?(\w+) ?» manquant", "il manque {param} pour que cette étape fonctionne."),
     (r"sous-workflow|appel circulaire", "cette étape appelle un autre workflow qui est absent, en erreur, ou qui l'appelle lui-même."),
     (r"« inputs » doit|l'entrée « .* n'est pas déclarée", "une valeur transmise à l'autre workflow n'est pas reconnue."),
+    (r"variable d'état|set, variable|« set » doit|« state »", "une valeur que le workflow garde en mémoire est mal décrite ou n'existe pas."),
     (r"id en double", "cette étape porte le même nom interne qu'une autre : l'assistant doit en renommer une."),
     (r"« type » manquant|type « .* inconnu", "cette étape utilise une action qui n'existe pas."),
     (r"clé « .* inconnue", "un réglage de cette étape n'est pas reconnu, il sera ignoré."),

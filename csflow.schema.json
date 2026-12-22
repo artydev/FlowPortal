@@ -19,6 +19,46 @@
       "type": "object",
       "description": "variables d'entrée, utilisables dans tout le workflow avec {{nom}}"
     },
+    "state": {
+      "type": "object",
+      "description": "variables d'état, qui gardent leur valeur d'un passage de boucle à l'autre : {nom: {type, reduce, default}} ; mises à jour par « set » sur une étape, lues avec {{state.nom}}",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "string",
+              "integer",
+              "number",
+              "boolean",
+              "list",
+              "dict"
+            ],
+            "description": "type de la variable"
+          },
+          "reduce": {
+            "enum": [
+              "replace",
+              "append",
+              "add",
+              "merge"
+            ],
+            "description": "règle de fusion appliquée par « set » (défaut : replace)"
+          },
+          "default": {
+            "description": "valeur de départ (défaut : la valeur vide du type)"
+          },
+          "description": {
+            "type": "string",
+            "description": "à quoi sert la variable"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "additionalProperties": false
+      }
+    },
     "steps": {
       "type": "array",
       "minItems": 1,
@@ -64,6 +104,10 @@
               },
               "on_max_visits": {
                 "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
+              "set": {
+                "description": "variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; une valeur peut contenir des {{variables}} ou être une règle JsonLogic",
+                "type": "object"
               },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
@@ -146,6 +190,10 @@
               "on_max_visits": {
                 "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
               },
+              "set": {
+                "description": "variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; une valeur peut contenir des {{variables}} ou être une règle JsonLogic",
+                "type": "object"
+              },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
               },
@@ -201,6 +249,10 @@
               },
               "on_max_visits": {
                 "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
+              "set": {
+                "description": "variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; une valeur peut contenir des {{variables}} ou être une règle JsonLogic",
+                "type": "object"
               },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
@@ -258,6 +310,10 @@
               },
               "on_max_visits": {
                 "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
+              "set": {
+                "description": "variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; une valeur peut contenir des {{variables}} ou être une règle JsonLogic",
+                "type": "object"
               },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
@@ -319,6 +375,10 @@
               },
               "on_max_visits": {
                 "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
+              "set": {
+                "description": "variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; une valeur peut contenir des {{variables}} ou être une règle JsonLogic",
+                "type": "object"
               },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
@@ -387,6 +447,10 @@
               },
               "on_max_visits": {
                 "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
+              "set": {
+                "description": "variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; une valeur peut contenir des {{variables}} ou être une règle JsonLogic",
+                "type": "object"
               },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
@@ -459,6 +523,10 @@
               "on_max_visits": {
                 "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
               },
+              "set": {
+                "description": "variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; une valeur peut contenir des {{variables}} ou être une règle JsonLogic",
+                "type": "object"
+              },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
               },
@@ -514,6 +582,10 @@
               },
               "on_max_visits": {
                 "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
+              "set": {
+                "description": "variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; une valeur peut contenir des {{variables}} ou être une règle JsonLogic",
+                "type": "object"
               },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
@@ -574,6 +646,10 @@
               },
               "on_max_visits": {
                 "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
+              "set": {
+                "description": "variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; une valeur peut contenir des {{variables}} ou être une règle JsonLogic",
+                "type": "object"
               },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
@@ -663,6 +739,10 @@
               "on_max_visits": {
                 "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
               },
+              "set": {
+                "description": "variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; une valeur peut contenir des {{variables}} ou être une règle JsonLogic",
+                "type": "object"
+              },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
               },
@@ -729,6 +809,10 @@
               },
               "on_max_visits": {
                 "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
+              "set": {
+                "description": "variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; une valeur peut contenir des {{variables}} ou être une règle JsonLogic",
+                "type": "object"
               },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
@@ -802,6 +886,10 @@
               "on_max_visits": {
                 "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
               },
+              "set": {
+                "description": "variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; une valeur peut contenir des {{variables}} ou être une règle JsonLogic",
+                "type": "object"
+              },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
               },
@@ -869,6 +957,10 @@
               "on_max_visits": {
                 "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
               },
+              "set": {
+                "description": "variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; une valeur peut contenir des {{variables}} ou être une règle JsonLogic",
+                "type": "object"
+              },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
               },
@@ -925,6 +1017,10 @@
               },
               "on_max_visits": {
                 "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
+              "set": {
+                "description": "variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; une valeur peut contenir des {{variables}} ou être une règle JsonLogic",
+                "type": "object"
               },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"
@@ -1006,6 +1102,10 @@
               },
               "on_max_visits": {
                 "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
+              "set": {
+                "description": "variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; une valeur peut contenir des {{variables}} ou être une règle JsonLogic",
+                "type": "object"
               },
               "on_approve": {
                 "description": "human_approval : id de l'étape suivante si approuvé"

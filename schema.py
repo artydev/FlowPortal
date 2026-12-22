@@ -22,6 +22,7 @@ from pathlib import Path
 
 import yaml
 
+import etat
 import jsonlogic
 import sortie_structuree
 from nodes import PARAMS, REGISTRY, SUMMARIES
@@ -58,6 +59,8 @@ COMMON_KEYS = {
                           "s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}", False),
     "on_max_visits":     ("id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter "
                           "le workflow en erreur)", False),
+    "set":               ("variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; "
+                          "une valeur peut contenir des {{variables}} ou être une règle JsonLogic", False),
     "on_approve":        ("human_approval : id de l'étape suivante si approuvé", False),
     "on_reject":         ("human_approval : id de l'étape suivante si rejeté", False),
 }
@@ -73,6 +76,7 @@ BUILTIN_VARS = {
     "{{env.NOM}}":  "variable d'environnement NOM",
     "{{id.output}}": "résultat de l'étape « id » ; autres champs : {{id.returncode}}, {{id.stdout}}, "
                      "{{id.status}}... selon le type",
+    "{{state.nom}}": "variable d'état déclarée dans `state`",
     "{{nom}}":      "variable déclarée dans `inputs`",
 }
 
@@ -87,6 +91,7 @@ _JSON_TYPES = {
     "max_visits":        "integer",
     "output_schema":     "object",
     "inputs":            "object",
+    "set":               "object",
 }
 
 _VAR_RE = re.compile(r"\{\{(.+?)\}\}")      # même motif que le moteur
@@ -192,11 +197,13 @@ def cycles_sans_limite(steps: list) -> list:
 # ── validation ────────────────────────────────────────────────────────────────
 def _positions(root) -> dict:
     """Numéros de ligne (à partir de 1) des clés du fichier et de chaque étape."""
-    pos = {"top": {}, "steps": []}
+    pos = {"top": {}, "state": {}, "steps": []}
     if not isinstance(root, yaml.MappingNode):
         return pos
     for knode, vnode in root.value:
         pos["top"][knode.value] = knode.start_mark.line + 1
+        if knode.value == "state" and isinstance(vnode, yaml.MappingNode):
+            pos["state"] = {k.value: k.start_mark.line + 1 for k, _ in vnode.value}
         if knode.value == "steps" and isinstance(vnode, yaml.SequenceNode):
             for item in vnode.value:
                 d = {"_start": item.start_mark.line + 1}
@@ -217,8 +224,18 @@ def _strings(obj):
             yield from _strings(v)
 
 
+def _lectures_etat(step: dict) -> list:
+    """Variables d'état lues par une étape, sans le préfixe « state. », dans ses {{gabarits}} et ses règles JsonLogic."""
+    chemins = [ref.strip() for texte in _strings(step) for ref in _VAR_RE.findall(texte)]
+    affectations = step.get("set")
+    chemins += jsonlogic.variables([step.get("skip_if_logic"), step.get("next_if"),
+                                    [v for v in (affectations.values() if isinstance(affectations, dict) else ())
+                                     if jsonlogic.est_regle(v)]])
+    return list(dict.fromkeys(c.partition(".")[2] for c in chemins if c.split(".")[0] == "state"))
+
+
 def _suggest(word, choices) -> str:
-    close = difflib.get_close_matches(str(word), list(choices), n=1, cutoff=0.6)
+    close = difflib.get_close_matches(str(word), [str(x) for x in choices], n=1, cutoff=0.6)
     return f" — vouliez-vous dire « {close[0]} » ?" if close else ""
 
 
@@ -250,6 +267,20 @@ def check(text: str) -> list:
     if "category" in wf and not isinstance(wf["category"], (str, type(None))):
         add("error", pos["top"].get("category"), "« category » doit être un texte (ex. category: Démo)")
 
+    declarations, declarees = wf.get("state") or {}, {}          # declarees : celles sans erreur
+    if not isinstance(declarations, dict):
+        add("error", pos["top"].get("state"), "« state » doit être un dictionnaire {nom: {type, reduce, default}}")
+        declarations = {}
+    for nom, decl in declarations.items():
+        problemes = etat.verifier_declaration(nom, decl)
+        for level, msg in problemes:
+            add(level, pos["state"].get(str(nom), pos["top"].get("state")), msg)
+        if not any(level == "error" for level, _ in problemes):
+            declarees[nom] = decl
+    if declarations and "state" in (wf.get("inputs") or {}):
+        add("error", pos["top"].get("inputs"),
+            "l'entrée « state » porte le nom réservé aux variables d'état ; renommez-la")
+
     steps = wf.get("steps")
     if not isinstance(steps, list) or not steps:
         add("error", pos["top"].get("steps", 1), "« steps » doit être une liste d'étapes non vide")
@@ -258,6 +289,8 @@ def check(text: str) -> list:
     types = node_types()
     ids = [s.get("id") for s in steps if isinstance(s, dict) and s.get("id")]
     known_refs = set(ids) | set(wf.get("inputs") or {}) | {"today", "now", "run_id"}
+    if declarations:
+        known_refs.add("state")
     seen = set()
 
     for i, step in enumerate(steps):
@@ -328,6 +361,17 @@ def check(text: str) -> list:
             if not isinstance(step.get("inputs"), (dict, type(None))):
                 add("error", sp.get("inputs", start),
                     f"{label} : « inputs » doit être un dictionnaire {{nom: valeur}}")
+        affectations = step.get("set")
+        if not isinstance(affectations, (dict, type(None))):
+            add("error", sp.get("set", start), f"{label} : « set » doit être un dictionnaire {{nom: valeur}}")
+            affectations = None
+        for nom, valeur in (affectations or {}).items():
+            if nom not in declarations:
+                add("error", sp.get("set", start),
+                    f"{label} : set, variable « {nom} » non déclarée dans « state »{_suggest(nom, declarations)}")
+            elif nom in declarees:
+                for level, msg in etat.verifier_valeur(nom, valeur, declarees[nom]):
+                    add(level, sp.get("set", start), f"{label} : {msg}")
         nif = step.get("next_if")
         if nif is not None:
             if not isinstance(nif, list):
@@ -349,6 +393,15 @@ def check(text: str) -> list:
             for key in ("on_approve", "on_reject"):
                 if key not in step:
                     add("warn", start, f"{label} : « {key} » absent, le workflow s'arrêtera sur cette branche")
+
+        if declarations:
+            for chemin in _lectures_etat(step):
+                if not chemin:
+                    add("warn", start, f"{label} : « state » seul ne donne rien, précisez la variable d'état : "
+                                       f"{{{{state.nom}}}}")
+                elif chemin.split(".")[0] not in declarations:
+                    add("warn", start, f"{label} : la variable d'état « {chemin} » n'est pas déclarée dans « state » "
+                                       f"(sera remplacée par du vide){_suggest(chemin, declarations)}")
 
         for text_value in _strings({k: v for k, v in step.items() if k != "id"}):
             for ref in _VAR_RE.findall(text_value):
@@ -558,6 +611,21 @@ def json_schema() -> dict:
             "description": {"type": "string", "description": TOP_KEYS["description"]},
             "category":    {"type": "string", "description": TOP_KEYS["category"]},
             "inputs":      {"type": "object", "description": TOP_KEYS["inputs"]},
+            "state":       {
+                "type": "object", "description": TOP_KEYS["state"],
+                "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                        "type":        {"enum": list(etat.TYPES), "description": "type de la variable"},
+                        "reduce":      {"enum": list(etat.REGLES),
+                                        "description": "règle de fusion appliquée par « set » (défaut : replace)"},
+                        "default":     {"description": "valeur de départ (défaut : la valeur vide du type)"},
+                        "description": {"type": "string", "description": "à quoi sert la variable"},
+                    },
+                    "required": ["type"],
+                    "additionalProperties": False,
+                },
+            },
             "steps":       {"type": "array", "minItems": 1, "description": TOP_KEYS["steps"],
                             "items": {"oneOf": variants}},
         },

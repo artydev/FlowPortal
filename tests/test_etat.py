@@ -348,5 +348,91 @@ class ExempleHistoriqueTests(unittest.TestCase):
         self.assertEqual((r["status"], len(prompts), len(m.ctx["state"]["erreurs"])), ("error", 3, 4))
 
 
+class ControleTests(unittest.TestCase):
+    """05.06 : contrôle par schema.check()."""
+
+    def controler(self, declaration="{type: list}", affectation=None, message="x"):
+        """Problèmes du workflow dont la seule variable est « v » : (erreurs, avertissements)."""
+        y = f"name: c\nstate:\n  v: {declaration}\nsteps:\n  - id: a\n    type: log\n    message: \"{message}\"\n"
+        if affectation:
+            y += f"    set: {affectation}\n"
+        return erreurs(y), avertissements(y)
+
+    def test_declarations_correctes(self):
+        for declaration in ["{type: list, reduce: append}", "{type: dict, reduce: merge, default: {a: 1}}",
+                            "{type: number, reduce: add, default: 1.5}", "{type: string, description: un texte}",
+                            "{type: boolean, default: }"]:
+            with self.subTest(declaration):
+                self.assertEqual(self.controler(declaration), ([], []))
+
+    def test_declarations_refusees(self):
+        for declaration, attendu in [("{type: int}", "type « int » inconnu"), ("{reduce: append}", "« type » manquant"),
+                                     ("3", "attendu"), ("{type: [list]}", "inconnu"),
+                                     ("{type: list, reduce: empiler}", "règle « reduce: empiler » inconnue"),
+                                     ("{type: string, reduce: add}", "ne s'applique pas au type string"),
+                                     ("{type: integer, default: abc}", "« abc » n'est pas un entier")]:
+            with self.subTest(declaration):
+                (erreur, *_), _ = self.controler(declaration)
+                self.assertIn(attendu, erreur)
+                self.assertIn("« v »", erreur)
+
+    def test_bloc_ou_nom_invalide(self):
+        for bloc in ["[v]", "3", "{1: {type: list}}", "{on: {type: list}}", "{'a.b': {type: list}}"]:
+            with self.subTest(bloc):
+                y = f"name: c\nstate: {bloc}\n" + ETAPE + "    set: {x: 1}\n"
+                self.assertTrue(erreurs(y))
+                self.assertEqual(lancer(y)[2]["status"], "error")
+
+    def test_entree_nommee_state(self):
+        self.assertTrue(erreurs("name: c\ninputs: {state: 1}\nstate: {v: {type: list}}\n" + ETAPE))
+
+    def test_set_refuse(self):
+        for declaration, affectation, attendu in [
+            ("{type: list}", "{w: 1}", "« w » non déclarée"),
+            ("{type: list}", "[v]", "doit être un dictionnaire"),
+            ("{type: integer}", "{v: abc}", "« abc » n'est pas un entier"),
+            ("{type: dict, reduce: merge}", "{v: {count: 3}}", "opérateur JsonLogic"),
+        ]:
+            with self.subTest(affectation):
+                (erreur, *_), _ = self.controler(declaration, affectation)
+                self.assertIn(attendu, erreur)
+
+    def test_set_accepte(self):
+        for declaration, affectation in [("{type: integer}", "{v: '{{a.output}}'}"), ("{type: integer}", "{v: '3'}"),
+                                         ("{type: list, reduce: append}", "{v: {max: [1, 2]}}"),
+                                         ("{type: dict}", "{v: {var: a.value}}"), ("{type: dict}", "{v: '{\"count\": 3}'}"),
+                                         ("{type: boolean}", "{v: {'!': {var: state.v}}}")]:
+            with self.subTest(affectation):
+                self.assertEqual(self.controler(declaration, affectation), ([], []))
+
+    def test_lecture_d_une_variable_non_declaree(self):
+        self.assertIn("« vu » n'est pas déclarée", self.controler(message="{{state.vu}}")[1][0])
+        self.assertIn("« vu » n'est pas déclarée",
+                      self.controler("{type: boolean}", "{v: {'!': {var: state.vu}}}")[1][0])
+        self.assertIn("précisez", self.controler(message="{{state}}")[1][0])
+        self.assertEqual(self.controler(message="{{state.v}} {{state.v.0}}"), ([], []))
+
+    def test_gabarit_dans_une_regle(self):
+        self.assertIn("ne sont pas remplacées",
+                      self.controler("{type: boolean}", "{v: {'==': ['{{a.output}}', x]}}")[1][0])
+
+    def test_numero_de_ligne(self):
+        y = "name: c\nstate:\n  ok: {type: list}\n  v: {type: int}\n" + ETAPE
+        self.assertEqual([ligne for _, ligne, _ in schema.check(y)], [4])
+
+    def test_schema_json(self):
+        js = schema.json_schema()
+        variable = js["properties"]["state"]["additionalProperties"]["properties"]
+        self.assertEqual(variable["reduce"]["enum"], ["replace", "append", "add", "merge"])
+        self.assertTrue(all("set" in v["properties"] for v in js["properties"]["steps"]["items"]["oneOf"]))
+        self.assertEqual(json.loads((ROOT / "csflow.schema.json").read_text(encoding="utf-8")), js)
+
+    def test_message_pour_un_non_technicien(self):
+        import friendly
+        for declaration, affectation in [("{type: int}", None), ("{type: list}", "{w: 1}"), ("{type: list}", "[v]")]:
+            phrase = friendly.friendly_problem(self.controler(declaration, affectation)[0][0])
+            self.assertIn("garde en mémoire", phrase)
+
+
 if __name__ == "__main__":
     unittest.main()

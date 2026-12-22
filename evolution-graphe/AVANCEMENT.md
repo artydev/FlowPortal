@@ -57,7 +57,7 @@ flowchart LR
 | 02 | [Sortie structurée de l'étape agent (output_schema)](02-sortie-structuree/README.md) | P2 | Phase 1 | 00 | 6/6 | 22 | fait |
 | 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 5/5 | 12 | fait |
 | 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 6/6 | 13 | fait |
-| 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 5/6 | 15 | en cours |
+| 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 6/6 | 15 | fait |
 | 06 | [Étape route : le LLM choisit parmi des branches déclarées](06-etape-route/README.md) | P8 | Phase 2 | 02, 03 | 0/5 | 10 | à faire |
 | 07 | [Sauvegarde et reprise d'un lancement](07-reprise/README.md) | P4 | Phase 3 | 00, 01, 05 | 0/8 | 10 | à faire |
 | 08 | [Étape parallel](08-etape-parallele/README.md) | P5 | Phase 3 | 00 | 0/7 | 10 | à faire |
@@ -145,7 +145,7 @@ Donner au workflow un état déclaré qui survit aux passages d'une boucle : des
 - [x] [05.03 Règles append, add et merge](05-variables-etat/03-reducteurs/README.md) · 3 tests
 - [x] [05.04 Valeurs calculées par JsonLogic](05-variables-etat/04-valeurs-jsonlogic/README.md) · 1 tests
 - [x] [05.05 Lecture dans les gabarits et le routage](05-variables-etat/05-lecture/README.md) · 2 tests
-- [ ] [05.06 Validation par schema.py](05-variables-etat/06-schema/README.md) · 5 tests
+- [x] [05.06 Validation par schema.py](05-variables-etat/06-schema/README.md) · 5 tests
 
 ### 06 · Étape route : le LLM choisit parmi des branches déclarées (P8)
 
@@ -248,6 +248,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 05.03 | Règles `append`, `add` et `merge` dans `etat.fusionner()` ; `replace` quand `reduce` est absent. 4 tests ajoutés. | Claude |
 | 2026-12-22 | 05.04 | `jsonlogic.est_regle()` distingue une règle d'un dictionnaire de données ; la règle est évaluée sur `ctx`, état compris. 6 tests ajoutés. | Claude |
 | 2026-12-22 | 05.05 | Rien à changer dans le moteur (00.02 suffisait) : gabarits, `skip_if`, `transform`, `skip_if_logic` et `next_if` lisent l'état. Section du README avec l'exemple `historique_erreurs.yaml`, exécuté avec un faux agent. 3 tests ajoutés. | Claude |
+| 2026-12-22 | 05.06 | `schema.check()` contrôle le bloc `state:`, les `set:` (variable non déclarée, valeur fixe impossible à convertir) et la lecture de variables non déclarées. Messages dans `friendly.py`, `csflow.schema.json` régénéré, README, REFERENCE et CSFLOW_LLM_GUIDE à jour. 11 tests ajoutés. | Claude |
 
 ## Contenu du dossier
 

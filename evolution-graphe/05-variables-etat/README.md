@@ -24,7 +24,7 @@ avec `{{state.nom}}` et `{"var": "state.nom"}`.
 | # | Sous-étape | Tests | Statut |
 | --- | --- | --- | --- |
 | 01 | [Déclaration et valeurs initiales](01-declaration/README.md) | 1 | fait |
-| 02 | [set: avec la règle replace](02-set-replace/README.md) | 3 | à faire |
+| 02 | [set: avec la règle replace](02-set-replace/README.md) | 3 | fait |
 | 03 | [Règles append, add et merge](03-reducteurs/README.md) | 3 | à faire |
 | 04 | [Valeurs calculées par JsonLogic](04-valeurs-jsonlogic/README.md) | 1 | à faire |
 | 05 | [Lecture dans les gabarits et le routage](05-lecture/README.md) | 2 | à faire |

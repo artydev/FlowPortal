@@ -57,7 +57,7 @@ flowchart LR
 | 02 | [Sortie structurée de l'étape agent (output_schema)](02-sortie-structuree/README.md) | P2 | Phase 1 | 00 | 6/6 | 22 | fait |
 | 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 5/5 | 12 | fait |
 | 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 6/6 | 13 | fait |
-| 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 1/6 | 15 | en cours |
+| 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 2/6 | 15 | en cours |
 | 06 | [Étape route : le LLM choisit parmi des branches déclarées](06-etape-route/README.md) | P8 | Phase 2 | 02, 03 | 0/5 | 10 | à faire |
 | 07 | [Sauvegarde et reprise d'un lancement](07-reprise/README.md) | P4 | Phase 3 | 00, 01, 05 | 0/8 | 10 | à faire |
 | 08 | [Étape parallel](08-etape-parallele/README.md) | P5 | Phase 3 | 00 | 0/7 | 10 | à faire |
@@ -141,7 +141,7 @@ Appeler un autre workflow comme une étape, avec ses propres entrées, pour ne p
 Donner au workflow un état déclaré qui survit aux passages d'une boucle : des variables typées en tête du fichier, chacune avec sa règle de fusion (`replace`, `append`, `merge`, `add`), mises à jour par `set:` sur n'importe quelle étape. C'est l'équivalent déclaratif des réducteurs de LangGraph. Les variables se lisent avec `{{state.nom}}` et `{"var": "state.nom"}`.
 
 - [x] [05.01 Déclaration et valeurs initiales](05-variables-etat/01-declaration/README.md) · 1 tests
-- [ ] [05.02 set: avec la règle replace](05-variables-etat/02-set-replace/README.md) · 3 tests
+- [x] [05.02 set: avec la règle replace](05-variables-etat/02-set-replace/README.md) · 3 tests
 - [ ] [05.03 Règles append, add et merge](05-variables-etat/03-reducteurs/README.md) · 3 tests
 - [ ] [05.04 Valeurs calculées par JsonLogic](05-variables-etat/04-valeurs-jsonlogic/README.md) · 1 tests
 - [ ] [05.05 Lecture dans les gabarits et le routage](05-variables-etat/05-lecture/README.md) · 2 tests
@@ -244,6 +244,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 04.06 | `schema.check()` contrôle `path` et `inputs` ; `schema.check_file()`, utilisé par `--check` et le serveur MCP, ouvre les sous-workflows. Cartes du portail et refus des étapes humaines par MCP étendus aux sous-workflows. `weather-2.yaml` découpé avec `weather-ville.yaml`. Documentation et `csflow.schema.json` à jour. 9 tests ajoutés (507 verts). | Claude |
 | 2026-12-22 | 04 | Étape terminée : 13/13 dans `lancer_tests.py 04-sous-workflow`, 507/507 dans la suite existante, 37/37 en JavaScript, `engine.py --check` sans erreur sur les 37 workflows. Rendu vérifié dans Chromium. Rapport : [04-sous-workflow/RAPPORT.md](04-sous-workflow/RAPPORT.md). | Claude |
 | 2026-12-22 | 05.01 | Nouveau module `etat.py` : types et valeurs de départ. `ctx['state']` est créé au démarrage quand le workflow a un bloc `state:` ; une étape d'id `state` est alors refusée. 4 tests dans le nouveau fichier `tests/test_etat.py`. | Claude |
+| 2026-12-22 | 05.02 | `set:` appliqué après l'étape (`WorkflowEngine._apply_set`), valeurs converties dans le type déclaré (`etat.convertir`). Valeur impossible : étape en erreur, ou avertissement avec `continue_on_error`. 9 tests ajoutés. | Claude |
 
 ## Contenu du dossier
 

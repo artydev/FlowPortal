@@ -1,6 +1,6 @@
 # 05.02 · set: avec la règle replace
 
-Étape : [05 · Variables d'état (state: et set:)](../README.md) · statut : à faire
+Étape : [05 · Variables d'état (state: et set:)](../README.md) · statut : fait
 
 ## Objectif
 
@@ -31,4 +31,15 @@ python evolution-graphe/lancer_tests.py 05-variables-etat/02-set-replace
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-22)
+
+- `etat.convertir()` accepte « 42 » ou 42.0 pour un entier, « True » ou « 1 » pour un booléen, un texte JSON pour une
+  liste ou un dictionnaire. Le reste est refusé avec un message en français (« 3,5 » ou « oui », par exemple).
+- Valeur impossible à convertir, cas non prévu par la feuille de route : l'étape est en erreur et le workflow s'arrête.
+  Avec `continue_on_error`, il continue avec un avertissement. Dans les deux cas aucune variable du bloc ne change.
+- Les valeurs d'un même `set:` sont toutes calculées sur l'état d'avant l'étape : l'ordre des lignes ne compte pas.
+- Un texte fait d'un seul gabarit garde le type de sa valeur (`"{{a.data.tags}}"` reste une liste).
+- `set:` fonctionne aussi sur l'étape `end`. Un parent lit l'état d'un sous-workflow avec `{{appel.steps.state.nom}}`.
+- 9 tests ajoutés (classes `ConversionTests` et `SetTests`).

@@ -78,5 +78,128 @@ state:
         self.assertTrue([m for m in erreurs(y) if "réservé" in m])
 
 
+class ConversionTests(unittest.TestCase):
+    """05.02 : conversion vers le type déclaré."""
+
+    def test_valeurs_acceptees(self):
+        for valeur, type_, attendu in [
+            ("42", "integer", 42), (" 42\n", "integer", 42), ("42.0", "integer", 42), (7.0, "integer", 7),
+            ("12345678901234567890", "integer", 12345678901234567890),
+            ("3.5", "number", 3.5), ("3", "number", 3), (2, "number", 2),
+            ("True", "boolean", True), ("false", "boolean", False), (0, "boolean", False), ("1", "boolean", True),
+            (3, "string", "3"), (["é"], "string", '["é"]'), ('["a", 1]', "list", ["a", 1]), ((1, 2), "list", [1, 2]),
+            ('{"a": 1}', "dict", {"a": 1}), ({1: "x"}, "dict", {"1": "x"}),
+        ]:
+            with self.subTest(valeur=valeur, type=type_):
+                obtenu = etat.convertir(valeur, type_)
+                self.assertEqual((obtenu, type(obtenu)), (attendu, type(attendu)))
+
+    def test_valeurs_refusees(self):
+        for valeur, type_ in [("abc", "integer"), ("3.5", "integer"), ("", "integer"), (True, "integer"),
+                              ("nan", "number"), ("inf", "number"), ("3,5", "number"), (None, "number"),
+                              ("oui", "boolean"), (2, "boolean"), ("", "boolean"), ([], "boolean"),
+                              ("a, b", "list"), ({}, "list"), ("[1]", "dict"), ("", "dict")]:
+            with self.subTest(valeur=valeur, type=type_), self.assertRaisesRegex(ValueError, "n'est pas un"):
+                etat.convertir(valeur, type_)
+
+
+SET = """
+name: s
+state:
+  n: {type: integer, default: 1}
+  s: {type: string, default: avant}
+steps:
+  - id: a
+    type: python
+    code: |
+      print("abc")
+      raise SystemExit(CODE)
+    set: {s: "après", n: "VALEUR"}
+  - id: fin
+    type: end
+    message: "{{state.s}} {{state.n}}"
+"""
+
+
+class SetTests(unittest.TestCase):
+    """05.02 : application de set: après l'étape."""
+
+    def lancer(self, valeur, code=0, tolere=False):
+        y = SET.replace("VALEUR", valeur).replace("CODE", str(code))
+        return lancer(y.replace("type: python", "type: python\n    continue_on_error: true") if tolere else y)
+
+    def test_applique_apres_l_etape(self):
+        _, _, r = self.lancer("{{a.returncode}}")
+        self.assertEqual(r["message"], "après 0")
+
+    def test_etape_en_erreur(self):
+        """Sans continue_on_error l'état ne change pas ; avec, il est mis à jour."""
+        m, _, r = self.lancer("{{a.returncode}}", code=3)
+        self.assertEqual((r["status"], m.ctx["state"]), ("error", {"n": 1, "s": "avant"}))
+        _, _, r = self.lancer("{{a.returncode}}", code=3, tolere=True)
+        self.assertEqual(r["message"], "après 3")
+
+    def test_valeur_impossible_arrete_le_workflow(self):
+        """L'étape est en erreur, et aucune variable du bloc n'est modifiée."""
+        m, ev, r = self.lancer("{{a.output}}")
+        self.assertEqual((r["status"], r["step_id"], m.ctx["state"]), ("error", "a", {"n": 1, "s": "avant"}))
+        self.assertIn("set, variable « n » : « abc", r["message"])
+        self.assertEqual([e["type"] for e in ev if e.get("step_id") == "a"][-1], "step_error")
+        self.assertNotIn("step_done", [e["type"] for e in ev])
+        self.assertEqual((m.ctx["a"]["status"], m.ctx["a"]["returncode"]), ("error", 0))
+
+    def test_valeur_impossible_toleree(self):
+        m, ev, r = self.lancer("{{a.output}}", tolere=True)
+        self.assertEqual((r["status"], r["message"]), ("done", "avant 1"))
+        self.assertEqual(m.ctx["a"]["status"], "ok")
+        self.assertTrue([e for e in ev if e["type"] == "workflow_warning" and "variables inchangées" in e["message"]])
+
+    def test_valeurs_calculees_sur_l_etat_d_avant(self):
+        """L'ordre des lignes de set: ne compte pas : on peut échanger deux variables."""
+        m, _, _ = lancer("""
+name: echange
+state:
+  x: {type: string, default: un}
+  y: {type: string, default: deux}
+steps:
+  - id: a
+    type: log
+    message: x
+    set: {x: "{{state.y}}", y: "{{state.x}}"}
+""")
+        self.assertEqual(m.ctx["state"], {"x": "deux", "y": "un"})
+
+    def test_gabarit_seul_garde_son_type(self):
+        m, _, _ = lancer("""
+name: t
+state:
+  tags: {type: list}
+  infos: {type: dict}
+  texte: {type: string}
+steps:
+  - id: a
+    type: transform
+    expression: "{'tags': ['x', 'y'], 'n': 2}"
+    set:
+      tags: "{{a.value.tags}}"
+      infos: {nombre: "{{a.value.n}}", texte: "n={{a.value.n}}"}
+      texte: "{{a.value.n}}{{a.value.n}}"
+""")
+        self.assertEqual(m.ctx["state"], {"tags": ["x", "y"], "infos": {"nombre": 2, "texte": "n=2"}, "texte": "22"})
+        self.assertIsNot(m.ctx["state"]["tags"], m.ctx["a"]["value"]["tags"])
+
+    def test_set_sur_end_lu_par_le_parent(self):
+        """Les variables d'un sous-workflow se lisent avec {{appel.steps.state.nom}}, set: de l'étape end compris."""
+        with tempfile.TemporaryDirectory() as dossier:
+            (Path(dossier) / "e.yaml").write_text(
+                "name: e\nstate:\n  v: {type: string}\nsteps:\n  - id: fin\n    type: end\n    message: m\n"
+                "    set: {v: 'vu {{fin.output}}'}\n", encoding="utf-8")
+            parent = Path(dossier) / "p.yaml"
+            parent.write_text("name: p\nsteps:\n  - id: appel\n    type: workflow\n    path: e.yaml\n"
+                              "  - id: fin\n    type: end\n    message: '{{appel.steps.state.v}}'\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(engine.WorkflowEngine(str(parent)).run()["message"], "vu m")
+
+
 if __name__ == "__main__":
     unittest.main()

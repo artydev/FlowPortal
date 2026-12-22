@@ -29,8 +29,10 @@ def donnee(valeur):
     return str(valeur)
 
 
-def _apercu(valeur) -> str:
+def apercu(valeur) -> str:
+    """Début d'une valeur, sur une ligne, pour la console et les messages d'erreur."""
     texte = valeur if isinstance(valeur, str) else json.dumps(valeur, ensure_ascii=False)
+    texte = texte.replace("\n", " ⏎ ")
     return texte if len(texte) <= 60 else texte[:60] + "…"
 
 
@@ -84,7 +86,7 @@ def convertir(valeur, type_):
             return _booleen(valeur)
         return _conteneur(valeur, list if type_ == "list" else dict)
     except ValueError:
-        raise ValueError(f"« {_apercu(valeur)} » n'est pas {_ATTENDUS[type_]}") from None
+        raise ValueError(f"« {apercu(valeur)} » n'est pas {_ATTENDUS[type_]}") from None
 
 
 def valeurs_initiales(declarations) -> dict:
@@ -101,3 +103,8 @@ def valeurs_initiales(declarations) -> dict:
         except ValueError:
             continue
     return etat
+
+
+def fusionner(ancienne, valeur, declaration: dict):
+    """Nouvelle valeur d'une variable, selon sa règle de fusion. ValueError si la valeur ne convient pas."""
+    return convertir(valeur, declaration["type"])

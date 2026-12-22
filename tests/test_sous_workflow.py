@@ -126,5 +126,125 @@ class NoeudTests(Base):
         self.assertFalse((self.dossier / "dehors.txt").exists())
 
 
+class EvenementsTests(Base):
+    """04.02 : événements de l'enfant transmis au parent."""
+
+    MILIEU = "name: m\nsteps:\n  - id: b\n    type: workflow\n    path: enfant.yaml\n"
+    GRAND_PARENT = "name: g\nsteps:\n  - id: a\n    type: workflow\n    path: milieu.yaml\n"
+
+    def test_ids_prefixes_et_etape_appelante(self):
+        self.ecrire({"p.yaml": PARENT, "enfant.yaml": ENFANT})
+        _, ev, _ = self.lancer("p.yaml")
+        self.assertEqual(self.demarrees(ev), ["appel", "appel/salut", "appel/fin", "fin"])
+        self.assertEqual([e.get("parent") for e in ev if e["type"] == "step_start"], [None, "appel", "appel", None])
+
+    def test_un_seul_debut_et_une_seule_fin(self):
+        self.ecrire({"p.yaml": PARENT, "enfant.yaml": ENFANT})
+        types = [e["type"] for e in self.lancer("p.yaml")[1]]
+        for kind in ("workflow_start", "workflow_done", "subworkflow_start", "subworkflow_done"):
+            self.assertEqual(types.count(kind), 1, kind)
+
+    def test_deux_niveaux(self):
+        self.ecrire({"g.yaml": self.GRAND_PARENT, "milieu.yaml": self.MILIEU, "enfant.yaml": ENFANT})
+        _, ev, _ = self.lancer("g.yaml")
+        self.assertEqual(self.demarrees(ev), ["a", "a/b", "a/b/salut", "a/b/fin"])
+        self.assertEqual([e.get("parent") for e in ev if e["type"] == "step_start"], [None, "a", "a/b", "a/b"])
+        self.assertEqual([e["step_id"] for e in ev if e["type"] == "subworkflow_start"], ["a", "a/b"])
+
+    def test_validation_dans_l_enfant(self):
+        """La question porte l'id de l'étape de l'enfant et la réponse du parent lui parvient."""
+        enfant = ("name: e\nsteps:\n  - id: ok\n    type: human_approval\n    message: On y va ?\n"
+                  "    on_approve: oui\n    on_reject: non\n"
+                  "  - id: oui\n    type: end\n    message: accepté\n  - id: non\n    type: end\n    message: refusé\n")
+        self.ecrire({"p.yaml": PARENT, "enfant.yaml": enfant})
+        moteur, ev, _ = self.lancer("p.yaml", approval_wait=lambda: "approved")
+        self.assertEqual([e["step_id"] for e in ev if e["type"] == "human_approval_required"], ["appel/ok"])
+        self.assertEqual(moteur.ctx["appel"]["output"], "accepté")
+
+    def test_saisie_dans_l_enfant(self):
+        """Le fichier de saisie par défaut porte le nom de l'étape appelante : pas de collision avec le parent."""
+        enfant = "name: e\nsteps:\n  - id: q\n    type: user_input\n    prompt: Nom ?\n"
+        parent = "name: p\nsteps:\n  - id: appel\n    type: workflow\n    path: e.yaml\n"
+        self.ecrire({"p.yaml": parent, "e.yaml": enfant})
+        avant = os.getcwd()
+        os.chdir(self.dossier)
+        try:
+            moteur, _, _ = self.lancer("p.yaml", input_wait=lambda demande: {"text": "Ada"})
+        finally:
+            os.chdir(avant)
+        q = moteur.ctx["appel"]["steps"]["q"]
+        self.assertEqual((q["output"], q["path"]), ("Ada", "tmp/saisie/appel/q.txt"))
+
+    def test_avertissement_situe(self):
+        self.ecrire({"p.yaml": PARENT, "enfant.yaml": ENFANT + "    mesage: x\n"})
+        messages = [e["message"] for e in self.lancer("p.yaml")[1] if e["type"] == "workflow_warning"]
+        self.assertEqual(len(messages), 1)
+        self.assertIn("étape « appel » (enfant.yaml)", messages[0])
+
+    def test_sans_interface(self):
+        """Au terminal (aucun rappel d'événements), l'enfant s'exécute aussi."""
+        self.ecrire({"p.yaml": PARENT, "enfant.yaml": ENFANT})
+        self.assertEqual(WorkflowEngine(str(self.dossier / "p.yaml")).run()["status"], "done")
+
+
+class HistoriqueTests(Base):
+    """04.02 : étapes de l'enfant dans l'historique du portail."""
+
+    def enregistrer(self, **kwargs):
+        from portal import Portal
+        portail = Portal(self.dossier, self.dossier / "runs.jsonl", base_dir=self.dossier)
+        rec = portail.recorder("p.yaml")
+        self.lancer("p.yaml", event_callback=rec.on_event, **kwargs)
+        return rec.finish()
+
+    def test_etapes_rangees_sous_l_etape_appelante(self):
+        self.ecrire({"p.yaml": PARENT, "enfant.yaml": ENFANT})
+        r = self.enregistrer()
+        self.assertEqual(([s["id"] for s in r["steps"]], r["status"], r["path"]), (["appel", "fin"], "ok", ["appel", "fin"]))
+        self.assertEqual([(s["id"], s["status"], s["output"]) for s in r["steps"][0]["children"]],
+                         [("appel/salut", "ok", "ok"), ("appel/fin", "ok", "bonjour Alice")])
+
+    def test_echec_tolere_dans_l_enfant(self):
+        """Avec continue_on_error, l'erreur de l'enfant ne met pas tout le lancement en échec."""
+        enfant = "name: e\nsteps:\n  - id: casse\n    type: python\n    code: raise SystemExit(2)\n  - id: b\n    type: log\n    message: x\n"
+        self.ecrire({"p.yaml": PARENT.replace("path: enfant.yaml", "path: enfant.yaml\n    continue_on_error: true"),
+                     "enfant.yaml": enfant})
+        r = self.enregistrer()
+        self.assertEqual((r["status"], r["error"], r["steps"][0]["status"]), ("ok", "", "error"))
+        self.assertEqual([s["status"] for s in r["steps"][0]["children"]], ["error", "notrun"])
+
+    def test_nouveau_passage_remplace_le_precedent(self):
+        parent = ("name: p\nsteps:\n  - id: appel\n    type: workflow\n    path: enfant.yaml\n    max_visits: 2\n"
+                  "    on_max_visits: fin\n    next: appel\n  - id: fin\n    type: end\n")
+        self.ecrire({"p.yaml": parent, "enfant.yaml": ENFANT})
+        r = self.enregistrer()
+        self.assertEqual(r["path"], ["appel", "appel", "fin"])
+        self.assertEqual(len(r["steps"][0]["children"]), 2)
+
+    def test_fichiers_ecrits_par_l_enfant(self):
+        cible = (self.dossier / "sortie.txt").as_posix()
+        self.ecrire({"p.yaml": "name: p\nsteps:\n  - id: appel\n    type: workflow\n    path: e.yaml\n",
+                     "e.yaml": f"name: e\nsteps:\n  - id: w\n    type: file_write\n    path: \"{cible}\"\n    content: abc\n"})
+        self.assertEqual(self.enregistrer()["files"], [{"path": cible, "size": 3}])
+
+
+class ServeurMcpTests(Base):
+    """04.02 : suivi par le serveur MCP (csflow_status)."""
+
+    def test_progression_et_resultat_du_workflow_principal(self):
+        import importlib.util                    # tests/mcp_server.py porte le même nom : on charge celui de la racine
+        spec = importlib.util.spec_from_file_location("mcp_server_racine", ROOT / "mcp_server.py")
+        mcp_server = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mcp_server)
+        self.ecrire({"p.yaml": PARENT, "enfant.yaml": ENFANT})
+        run = mcp_server.Run("p.yaml")
+        self.lancer("p.yaml", event_callback=run.on_event)
+        run.finish()
+        s = run.snapshot()
+        self.assertEqual((s["status"], s["progress"]), ("done", "2/2"))
+        self.assertEqual(s["result"], {"step": "appel", "output": "bonjour Alice"})
+        self.assertIn("appel/salut", [e["id"] for e in s["steps"]])
+
+
 if __name__ == "__main__":
     unittest.main()

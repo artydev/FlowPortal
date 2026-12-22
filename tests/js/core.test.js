@@ -564,3 +564,33 @@ test("vue graphe : describeLoops", () => {
   assert.deepEqual(core.describeLoops({ nodes, cycles: [["a", "b"]] }), ["Boucle : a, b (max 3 sur b)."]);
   assert.deepEqual(core.describeLoops({ nodes, cycles: [["a"]] }), ["Boucle : a (aucun max_visits)."]);
 });
+
+test("sous-workflow : étapes rangées sous l'étape qui appelle", () => {
+  let run = deepFreeze(core.createLiveRun("p.yaml"));
+  const apply = (event) => (run = deepFreeze(core.reduceLiveRunEvent(run, event)));
+  apply({ type: "step_start", step_id: "a" });
+  apply({ type: "subworkflow_start", step_id: "a", steps: [{ id: "b", type: "workflow", description: "Milieu" }] });
+  apply({ type: "step_start", step_id: "a/b", parent: "a" });
+  apply({ type: "subworkflow_start", step_id: "a/b", parent: "a", steps: [{ id: "ok", type: "human_approval" }] });
+  apply({ type: "step_start", step_id: "a/b/ok", parent: "a/b" });
+  assert.deepEqual(core.listSubSteps(run, "a"), [
+    { id: "a/b", type: "workflow", label: "Milieu", depth: 1 },
+    { id: "a/b/ok", type: "human_approval", label: "ok", depth: 2 },
+  ]);
+  // la porte s'ouvre sur l'étape de l'enfant, pas sur celles qui l'appellent
+  apply({ type: "human_approval_required", step_id: "a/b/ok", message: "?" });
+  assert.deepEqual(run.stepStates, { a: "run", "a/b": "run", "a/b/ok": "wait" });
+  // un nouveau passage repart de zéro
+  apply({ type: "subworkflow_start", step_id: "a", steps: [{ id: "b", type: "workflow" }] });
+  assert.deepEqual(run.stepStates, { a: "run" });
+  assert.equal(core.listSubSteps(run, "a").length, 1);
+  assert.deepEqual(core.listSubSteps(core.createLiveRun("x.yaml"), "a"), []);
+});
+
+test("findFailedStep descend jusqu'à l'étape du sous-workflow", () => {
+  const casse = { id: "a/b", status: "error" };
+  assert.equal(core.findFailedStep([{ id: "a", status: "error", children: [{ id: "a/x", status: "ok" }, casse] }]), casse);
+  // échec toléré dans l'enfant : l'étape appelante a réussi, il n'y a pas d'échec à montrer
+  assert.equal(core.findFailedStep([{ id: "a", status: "ok", children: [casse] }]), undefined);
+  assert.equal(core.findFailedStep(undefined), undefined);
+});

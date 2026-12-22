@@ -295,6 +295,10 @@ summary:focus-visible {
 .step-dot.mcp_tools {
   background: var(--mcp);
 }
+.step-dot.workflow {
+  background: var(--accent);
+  border-radius: 3px;
+}
 .step-dot.python,
 .step-dot.shell {
   background: var(--mute);
@@ -508,6 +512,20 @@ ol.step-list li.wait {
 }
 ol.step-list li.wait .step-icon {
   color: var(--human);
+}
+ol.step-list li:has(> ol) {
+  flex-wrap: wrap;
+}
+ol.step-list li > span:not(.step-icon) {
+  flex: 1;
+  min-width: 0;
+}
+ol.step-list .sub-step-list {
+  list-style: none;
+  flex: 1 0 100%;
+  margin: 0 0 0 8px;
+  padding: 0 0 0 10px;
+  border-left: 2px solid var(--line);
 }
 ol.step-list small {
   display: block;
@@ -1111,8 +1129,12 @@ fieldset {
   white-space: pre-wrap;
   word-break: break-word;
 }
-.step-result.error pre {
+.step-result.error > pre {
   color: var(--bad);
+}
+.step-result-children {
+  padding: 8px 8px 0 22px;
+  border-top: 1px solid var(--line);
 }
 .file-browser {
   display: grid;

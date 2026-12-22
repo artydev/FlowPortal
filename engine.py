@@ -186,6 +186,7 @@ class WorkflowEngine:
             sys.exit(1)
         self.path = path
         self._parent = _parent
+        self._prefixe = ""              # « appel/ » pour les étapes du sous-workflow appelé par l'étape « appel »
         self._text = path.read_text(encoding="utf-8")
         self.wf = yaml.safe_load(self._text)
 
@@ -210,8 +211,32 @@ class WorkflowEngine:
 
     def sous_moteur(self, chemin, inputs: dict, step_id: str) -> "WorkflowEngine":
         """Moteur d'un sous-workflow appelé par l'étape `step_id` : il partage les rappels de ce moteur."""
-        return WorkflowEngine(str(chemin), approval_wait=self._approval_wait, input_wait=self._input_wait,
-                              inputs=inputs, cancel=self._cancel, sandbox_roots=self._sandbox_roots, _parent=self)
+        enfant = WorkflowEngine(str(chemin), event_callback=self._relais(step_id, Path(chemin).name),
+                                approval_wait=self._approval_wait, input_wait=self._input_wait, inputs=inputs,
+                                cancel=self._cancel, sandbox_roots=self._sandbox_roots, _parent=self)
+        enfant._prefixe = f"{self._prefixe}{step_id}/"
+        return enfant
+
+    def _relais(self, step_id: str, fichier: str):
+        """Rappel d'événements d'un sous-workflow : les transmet au parent en les situant sous l'étape `step_id`.
+
+        - step_id devient « appel/salut » et `parent` donne l'étape qui a appelé (« appel ») ;
+        - workflow_start, _done, _error et _cancelled deviennent subworkflow_* avec step_id = « appel » : pour
+          l'interface et l'historique, seul le workflow principal démarre et se termine."""
+        if not self._cb:
+            return None                           # terminal : les étapes de l'enfant écrivent dans la console
+
+        def relayer(ev: dict):
+            kind = ev.get("type")
+            if kind == "workflow_warning":
+                ev = {**ev, "message": f"étape « {step_id} » ({fichier}) : {ev.get('message', '')}"}
+            elif kind in ("workflow_start", "workflow_done", "workflow_error", "workflow_cancelled"):
+                ev = {**ev, "type": "sub" + kind, "step_id": step_id}
+            else:
+                parent = f"{step_id}/{ev['parent']}" if ev.get("parent") else step_id
+                ev = {**ev, "step_id": f"{step_id}/{ev.get('step_id')}", "parent": parent}
+            self._emit(ev)
+        return relayer
 
     # ── event helper ──────────────────────────────────────────────────────────
     def _emit(self, event: dict):
@@ -426,9 +451,9 @@ class WorkflowEngine:
                 params["_wait_input"] = self._input_wait
             if self._cancel is not None:
                 params["_cancel"] = self._cancel
-            params["_step_id"] = sid
+            params["_step_id"] = f"{self._prefixe}{sid}"
             if stype == "workflow":
-                params["_engine"] = self
+                params["_engine"], params["_step_id"] = self, sid
 
             handler = REGISTRY.get(stype)
             if handler is None:

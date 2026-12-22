@@ -15,7 +15,7 @@ STEP_KINDS = {
     "http_delete": ("🗑️", "Supprime à distance"), "human_approval": ("👤", "Vous demande de valider"),
     "user_input": ("✍️", "Vous pose une question"), "mcp_call": ("🔌", "Utilise un outil"),
     "mcp_tools": ("🔌", "Utilise un outil"), "log": ("📄", "Note un message"), "end": ("✅", "Fin"),
-    "transform": ("🔄", "Met en forme"),
+    "transform": ("🔄", "Met en forme"), "workflow": ("🧩", "Lance un autre workflow"),
 }
 
 

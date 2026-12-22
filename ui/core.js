@@ -292,11 +292,17 @@ function createLiveRun(filename) {
   };
 }
 
-/** Passe l'étape en cours en « attente » et ouvre la porte (validation ou saisie). */
-function openGate(liveRun, gate) {
-  const waitingStepId = Object.keys(liveRun.stepStates).find(
-    (stepId) => liveRun.stepStates[stepId] == "run",
-  );
+/**
+ * Passe l'étape en cours en « attente » et ouvre la porte (validation ou saisie). `stepId` départage
+ * l'étape d'un sous-workflow et celle qui l'appelle, toutes deux en cours.
+ */
+function openGate(liveRun, stepId, gate) {
+  const waitingStepId =
+    liveRun.stepStates[stepId] == "run"
+      ? stepId
+      : Object.keys(liveRun.stepStates).find(
+          (id) => liveRun.stepStates[id] == "run",
+        );
   return {
     ...liveRun,
     stepStates: waitingStepId
@@ -308,10 +314,47 @@ function openGate(liveRun, gate) {
 }
 
 /**
+ * Un sous-workflow démarre : ses étapes sont rangées sous l'étape qui l'appelle, avec un id
+ * « appel/salut ». Un nouveau passage efface l'état du précédent.
+ */
+function startSubWorkflow(liveRun, stepId, steps) {
+  const prefix = `${stepId}/`,
+    withoutOld = (object) =>
+      Object.fromEntries(
+        Object.entries(object || {}).filter(([id]) => !id.startsWith(prefix)),
+      );
+  return {
+    ...liveRun,
+    stepStates: withoutOld(liveRun.stepStates),
+    subSteps: {
+      ...withoutOld(liveRun.subSteps),
+      [stepId]: (steps || []).map((step) => ({
+        id: prefix + step.id,
+        type: step.type,
+        label: step.description || step.id,
+      })),
+    },
+  };
+}
+
+/** Étapes des sous-workflows appelés par `stepId`, à plat dans l'ordre d'affichage : [{id, type, label, depth}]. */
+function listSubSteps(liveRun, stepId, depth = 1) {
+  return ((liveRun.subSteps || {})[stepId] || []).flatMap((step) => [
+    { ...step, depth },
+    ...listSubSteps(liveRun, step.id, depth + 1),
+  ]);
+}
+
+/** Étape en échec la plus précise d'un lancement : celle du sous-workflow plutôt que celle qui l'appelle. */
+function findFailedStep(steps) {
+  const failed = (steps || []).find((step) => step.status == "error");
+  return failed && (findFailedStep(failed.children) || failed);
+}
+
+/**
  * Applique un événement du moteur à un lancement. Renvoie le même objet si le
  * lancement n'est pas en cours ou si l'événement est inconnu.
- * Pour les deux portes, l'étape en attente est celle qui est « run » (on suppose
- * une seule étape active à la fois).
+ * Pour les deux portes, l'étape en attente est celle de l'événement, à défaut celle qui est « run ».
  */
 function reduceLiveRunEvent(liveRun, event) {
   if (!liveRun || !liveRun.running) return liveRun;
@@ -329,17 +372,19 @@ function reduceLiveRunEvent(liveRun, event) {
       return withStep("err");
     case "step_skip":
       return withStep("skip");
+    case "subworkflow_start":
+      return startSubWorkflow(liveRun, stepId, event.steps);
     case "workflow_cancelled":
       return { ...(stepId ? withStep("stop") : liveRun), gate: null };
     case "workflow_warning":
       return { ...liveRun, warnings: [...liveRun.warnings, event.message] };
     case "human_approval_required":
-      return openGate(liveRun, {
+      return openGate(liveRun, stepId, {
         kind: "approval",
         message: event.message || "Approuver ?",
       });
     case "user_input_required":
-      return openGate(liveRun, {
+      return openGate(liveRun, stepId, {
         kind: "input",
         prompt: event.prompt || "Saisie demandée",
         def: event.default || "",
@@ -815,6 +860,8 @@ if (typeof module !== "undefined" && module.exports)
     validateFilename,
     createLiveRun,
     reduceLiveRunEvent,
+    listSubSteps,
+    findFailedStep,
     markRunSaved,
     closeGate,
     closeInputGate,

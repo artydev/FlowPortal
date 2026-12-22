@@ -418,12 +418,12 @@ const { m, mount, redraw } = umai;
 const ICONS = {
   agent: '🤖', shell: '⚡', python: '🐍', file_read: '📄', file_write: '✏️',
   log: '📝', transform: '⚙️', http_get: '🌐', http_post: '🌐',
-  human_approval: '👤', user_input: '✎', mcp_tools: '🔌', mcp_call: '🔌', end: '🏁'
+  human_approval: '👤', user_input: '✎', mcp_tools: '🔌', mcp_call: '🔌', workflow: '🧩', end: '🏁'
 };
 const TYPE_LABEL = {
   agent: 'Agent CSAgent', shell: 'Commande shell', python: 'Script Python', file_read: 'Lecture de fichier',
   file_write: 'Écriture de fichier', log: 'Message', transform: 'Transformation',
-  http_get: 'Requête GET', http_post: 'Requête POST', human_approval: 'Validation humaine', user_input: 'Saisie de texte', mcp_tools: 'Outils MCP', mcp_call: 'Appel MCP', end: 'Fin'
+  http_get: 'Requête GET', http_post: 'Requête POST', human_approval: 'Validation humaine', user_input: 'Saisie de texte', mcp_tools: 'Outils MCP', mcp_call: 'Appel MCP', workflow: 'Sous-workflow', end: 'Fin'
 };
 // Chaque état a un libellé ET un glyphe : l'information ne repose jamais sur la couleur seule
 const STATUS = {
@@ -756,7 +756,16 @@ const store = {
     const dur  = ev.duration != null ? `  (${ev.duration}s)` : '';
     const code = ev.returncode != null ? `  [exit ${ev.returncode}]` : '';
     const body = ev.output ? '\n' + ev.output : '';
-    const sid  = ev.step_id || store.current;
+    // étape d'un sous-workflow (« appel/salut ») : absente du graphe, elle est suivie sous l'étape qui appelle
+    const nested = !!ev.parent;
+    const sid  = nested ? store.current : ev.step_id || store.current;
+    if (nested && ev.type.startsWith('step_')) {
+      const mark = { step_start: '→', step_done: '✓', step_error: '✗', step_skip: '⏭' }[ev.type] || '·';
+      store.note(sid, `${mark} ${ev.step_id}${dur}${code}`);
+      store.log(ev.type === 'step_error' ? 'err' : 'step', `${mark} ${ev.step_id}${dur}${code}${body}`);
+      redraw();
+      return;
+    }
     switch (ev.type) {
       case 'workflow_start':
         store.log('wf', `▶ ${ev.name || 'workflow'} démarré` + (ev.total ? ` — ${ev.total} étapes` : ''));

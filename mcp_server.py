@@ -78,7 +78,8 @@ class Run:
                 self.total = int(ev.get("total") or 0)
             elif kind == "step_start":
                 self.thought = ""
-                self.steps.append({"id": ev.get("step_id"), "type": ev.get("step_type"), "status": "running"})
+                self.steps.append({"id": ev.get("step_id"), "type": ev.get("step_type"), "status": "running",
+                                   "_nested": bool(ev.get("parent"))})      # étape d'un sous-workflow
             elif kind in ("step_done", "step_error"):
                 step = self._last(ev.get("step_id"))
                 if step is not None:
@@ -88,7 +89,7 @@ class Run:
                     step["output"] = _clip(ev.get("output"), PREVIEW)
                     step["_full"] = _clip(ev.get("output"), RESULT_MAX)
             elif kind == "step_skip":
-                self.steps.append({"id": ev.get("step_id"), "type": "?", "status": "skipped"})
+                self.steps.append({"id": ev.get("step_id"), "type": "?", "status": "skipped", "_nested": bool(ev.get("parent"))})
             elif kind == "workflow_done":
                 self.status = "done"
             elif kind == "workflow_error":
@@ -122,7 +123,8 @@ class Run:
     def snapshot(self) -> dict:
         with self._lock:
             now = self.ended or time.time()
-            done = sum(1 for s in self.steps if s["status"] in ("ok", "error", "skipped"))
+            main = [s for s in self.steps if not s.get("_nested")]
+            done = sum(1 for s in main if s["status"] in ("ok", "error", "skipped"))
             out = {
                 "run_id": self.id,
                 "workflow": self.workflow,
@@ -139,9 +141,9 @@ class Run:
                     out["agent_last_thought"] = self.thought
                 out["next"] = f"call csflow_status with run_id={self.id} to wait for the end"
             else:
-                last = next((s for s in reversed(self.steps)
+                last = next((s for s in reversed(main)
                              if s["status"] in ("ok", "error") and s.get("type") not in ("log", "end")), None) \
-                    or next((s for s in reversed(self.steps) if s["status"] in ("ok", "error")), None)
+                    or next((s for s in reversed(main) if s["status"] in ("ok", "error")), None)
                 if last:
                     out["result"] = {"step": last.get("id"), "output": last.get("_full", "")}
             if self.message:

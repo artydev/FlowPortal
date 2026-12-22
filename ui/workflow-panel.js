@@ -82,6 +82,7 @@ async function openWorkflowPanel(filename, launchNow) {
           <li id="step-${i}">
             <span class="step-icon">·</span>
             <span>${step.label}<small>${step.id} · ${STEP_TYPE_LABELS[step.type] || step.type}</small></span>
+            ${step.type == "workflow" ? html`<ol class="sub-step-list" id="sub-steps-${i}" aria-label="Étapes de ${step.label}" hidden></ol>` : ""}
           </li>
         `,
     )}</ol></div>
@@ -180,6 +181,29 @@ async function launchWorkflow() {
   renderEnvChips();
   renderWorkflowList();
 }
+/** État d'une étape pendant un lancement → pictogramme. */
+const LIVE_STEP_ICONS = {
+  run: "▶",
+  ok: "✓",
+  err: "✕",
+  wait: "⏸",
+  skip: "–",
+  stop: "■",
+};
+/** Étapes du sous-workflow, sous l'étape qui l'appelle (`list` est absente pour les autres types d'étape). */
+function renderSubSteps(list, subSteps) {
+  if (!list) return;
+  const { stepStates } = appState.liveRun;
+  list.hidden = !subSteps.length;
+  list.innerHTML = html`${subSteps.map(
+    (step) => html`
+      <li class="${stepStates[step.id] || ""}" style="margin-left:${(step.depth - 1) * 18}px">
+        <span class="step-icon">${LIVE_STEP_ICONS[stepStates[step.id]] || "·"}</span>
+        <span>${step.label}<small>${step.id} · ${STEP_TYPE_LABELS[step.type] || step.type}</small></span>
+      </li>
+    `,
+  )}`;
+}
 /**
  * Reflète `appState.liveRun` dans le panneau ouvert : pictogrammes des étapes, boutons
  * Lancer/Arrêter, avertissements, et « porte » (gate) quand le workflow attend
@@ -206,14 +230,8 @@ function renderLiveRun() {
     const stepState = liveRun.stepStates[step.id] || "";
     stepItem.className = stepState;
     stepItem.querySelector(".step-icon").textContent =
-      {
-        run: "▶",
-        ok: "✓",
-        err: "✕",
-        wait: "⏸",
-        skip: "–",
-        stop: "■",
-      }[stepState] || "·";
+      LIVE_STEP_ICONS[stepState] || "·";
+    renderSubSteps($(`#sub-steps-${i}`), listSubSteps(liveRun, step.id));
   });
   updateGraphStates($("#panel-graphe"), liveRun.stepStates);
   $("#launch-button").disabled =

@@ -30,6 +30,7 @@ except ImportError:
 
 from nodes import REGISTRY
 import schema
+import etat
 import jsonlogic
 import sandbox
 import safe_expr
@@ -212,6 +213,10 @@ class WorkflowEngine:
             if inputs and k in inputs:
                 v = inputs[k]
             self.ctx[k] = {"output": str(v), "value": v}
+
+        # Variables d'état (bloc `state:`), lisibles par {{state.nom}} et {"var": "state.nom"}
+        if self.wf.get("state"):
+            self.ctx["state"] = etat.valeurs_initiales(self.wf["state"])
 
     @property
     def pile(self) -> tuple:

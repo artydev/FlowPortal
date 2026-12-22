@@ -33,6 +33,8 @@ TOP_KEYS = {
     "description": "description du workflow",
     "category":    "catégorie du workflow (texte libre) : sert à filtrer et regrouper les cartes du portail",
     "inputs":      "variables d'entrée, utilisables dans tout le workflow avec {{nom}}",
+    "state":       "variables d'état, qui gardent leur valeur d'un passage de boucle à l'autre : "
+                   "{nom: {type, reduce, default}} ; mises à jour par « set » sur une étape, lues avec {{state.nom}}",
     "steps":       "liste des étapes",
 }
 
@@ -271,6 +273,9 @@ def check(text: str) -> list:
             add("warn", start, f"{label} : pas d'« id » (le moteur utilisera step_{i + 1})")
         elif sid in seen:
             add("error", sp.get("id", start), f"{label} : id en double")
+        elif sid == "state" and wf.get("state"):
+            add("error", sp.get("id", start),
+                f"{label} : l'id « state » est réservé aux variables d'état, qu'elle écraserait ; renommez l'étape")
         seen.add(sid)
 
         stype = step.get("type")

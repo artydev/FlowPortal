@@ -1,6 +1,6 @@
 # 06.03 · Question envoyée au LLM
 
-Étape : [06 · Étape route : le LLM choisit parmi des branches déclarées](../README.md) · statut : à faire
+Étape : [06 · Étape route : le LLM choisit parmi des branches déclarées](../README.md) · statut : fait
 
 ## Objectif
 
@@ -27,4 +27,13 @@ python evolution-graphe/lancer_tests.py 06-etape-route/03-consigne
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-22)
+
+- `route_node.composer_question()` : la question, « Réponds par l'un de ces choix : », une ligne `- id : description`
+  par choix, puis la demande de JSON de `sortie_structuree.consigne()`.
+- Ajout non prévu : « Tu dois seulement choisir : ne traite pas la demande, une autre étape s'en charge. » CSAgent dispose
+  d'outils ; sans cette phrase il pourrait commencer le travail au lieu d'aiguiller.
+- Les `{{variables}}` sont remplacées dans la question et dans les descriptions. Une description vide est acceptée.
+- 3 tests ajoutés (classe `ConsigneTests`).

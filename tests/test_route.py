@@ -18,6 +18,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import engine  # noqa: E402
+import sortie_structuree  # noqa: E402
 
 
 def reponse(choix, raison="parce que"):
@@ -182,6 +183,30 @@ steps:
             parent.write_text("steps:\n  - {id: appel, type: workflow, path: enfant.yaml}\n", encoding="utf-8")
             engine.WorkflowEngine(str(parent), event_callback=self.evenements.append).run()
         self.assertTrue(self.alertes()[0].startswith("étape « appel » (enfant.yaml) : étape « r » : route"), self.alertes())
+
+
+class ConsigneTests(AvecFauxCSAgent):
+    """06.03 : question envoyée à CSAgent."""
+
+    def test_question_choix_puis_schema(self):
+        self.lancer(reponse("doc"))
+        prompt = self.prompts[0]
+        self.assertTrue(prompt.startswith(
+            "Que faire de l'imprimante ?\n\nRéponds par l'un de ces choix :\n"
+            "- doc : une procédure\n- code : une erreur dans du code\n- humain : demande ambiguë\n"), prompt)
+        self.assertEqual(sortie_structuree.extraire_json(prompt)["properties"]["choix"], {"enum": ["doc", "code", "humain"]})
+
+    def test_gabarit_dans_une_description_et_description_vide(self):
+        route = """
+    question: q
+    choices: {doc: "tout sur {{demande}}", code: }"""
+        self.lancer(reponse("doc"), route=route)
+        self.assertIn("- doc : tout sur l'imprimante\n- code\n", self.prompts[0])
+
+    def test_la_relance_rappelle_la_question(self):
+        self.lancer("non", reponse("doc"))
+        self.assertTrue(self.prompts[1].startswith("Que faire de l'imprimante ?"))
+        self.assertIn("aucun objet JSON lisible", self.prompts[1])
 
 
 if __name__ == "__main__":

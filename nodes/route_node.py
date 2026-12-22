@@ -33,6 +33,13 @@ def _schema_reponse(choix: list) -> dict:
                            "raison": {"description": "la raison de ce choix, en une phrase"}}}
 
 
+def composer_question(question: str, choices: dict) -> str:
+    """Question suivie des choix, un par ligne ; la demande de JSON est ajoutée ensuite (sortie_structuree.consigne)."""
+    lignes = [f"- {choix} : {description}" if description else f"- {choix}" for choix, description in choices.items()]
+    return (question.strip() + "\n\nRéponds par l'un de ces choix :\n" + "\n".join(lignes)
+            + "\n\nTu dois seulement choisir : ne traite pas la demande, une autre étape s'en charge.")
+
+
 def _avertir(params: dict, message: str) -> None:
     """Avertissement du workflow (historique et interface), ou ligne dans la console sans interface."""
     if params.get("_callback"):
@@ -63,9 +70,9 @@ def route(params: dict) -> dict:
         raison        : la raison donnée par CSAgent (texte, éventuellement vide)
         thoughts      : tout son raisonnement
     """
-    choix = list(params["choices"])
-    result, erreurs = demander_json(params, str(params["question"]).strip(), _schema_reponse(choix),
-                                    attendu="aux choix proposés")
+    choices = params["choices"]
+    result, erreurs = demander_json(params, composer_question(str(params["question"]), choices),
+                                    _schema_reponse(list(choices)), attendu="aux choix proposés")
     if result["status"] != "ok":                     # CSAgent injoignable, arrêt demandé… : ce n'est pas une réponse
         return result
     if erreurs:

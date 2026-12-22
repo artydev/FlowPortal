@@ -295,5 +295,57 @@ steps:
         self.assertTrue(r["message"].startswith("enfant.yaml : Workflow non exécuté : ligne 4"), r["message"])
 
 
+class GardeFousTests(Base):
+    """04.04 : appels circulaires, profondeur, fichier absent ou illisible."""
+
+    @staticmethod
+    def appelant(cible):
+        return f"name: x\nsteps:\n  - id: s\n    type: workflow\n    path: {cible}\n"
+
+    def test_appel_circulaire_indirect(self):
+        self.ecrire({"a.yaml": self.appelant("b.yaml"), "b.yaml": self.appelant("./a.yaml")})
+        _, ev, r = self.lancer("a.yaml")
+        self.assertEqual((r["status"], r["message"]), ("error", "appel circulaire : a.yaml → b.yaml → a.yaml"))
+        self.assertEqual(self.demarrees(ev), ["s", "s/s"])
+
+    def test_deux_appels_du_meme_enfant_ne_sont_pas_circulaires(self):
+        self.ecrire({"p.yaml": self.appelant("enfant.yaml") + "  - id: t\n    type: workflow\n    path: enfant.yaml\n",
+                     "enfant.yaml": ENFANT})
+        self.assertEqual(self.lancer("p.yaml")[2]["status"], "done")
+
+    def test_trois_niveaux_acceptes_quatre_refuses(self):
+        self.ecrire({f"n{i}.yaml": self.appelant(f"n{i + 1}.yaml") for i in range(4)})
+        self.ecrire({"n4.yaml": ENFANT})
+        self.assertEqual(self.lancer("n1.yaml")[2]["status"], "done")
+        r = self.lancer("n0.yaml")[2]
+        self.assertEqual(r["status"], "error")
+        self.assertIn("profondeur maximale atteinte (3 niveaux", r["message"])
+
+    def test_fichier_absent_ou_illisible(self):
+        self.ecrire({"liste.yaml": "- a\n- b\n", "casse.yaml": "name: [\n"})
+        (self.dossier / "dossier").mkdir()
+        for cible, attendu in (("absent.yaml", "introuvable"), ("dossier", "introuvable"),
+                               ("liste.yaml", "illisible"), ("casse.yaml", "illisible")):
+            self.ecrire({"p.yaml": self.appelant(cible)})
+            r = self.lancer("p.yaml")[2]
+            self.assertEqual(r["status"], "error", cible)
+            self.assertIn(f"sous-workflow {attendu} : {cible}", r["message"])
+
+    def test_un_brouillon_reste_sous_bac_a_sable(self):
+        """Appelé par un workflow sans restriction, un brouillon n'écrit toujours que dans output/ et documents/."""
+        from portal import Portal
+        wdir = self.dossier / "workflows"
+        dehors = (self.dossier / "dehors.txt").as_posix()
+        self.ecrire({"workflows/p.yaml": self.appelant("brouillon.yaml"),
+                     "workflows/brouillon.yaml": f"name: b\nsteps:\n  - id: w\n    type: file_write\n    path: \"{dehors}\"\n    content: x\n"})
+        portail = Portal(wdir, self.dossier / "runs.jsonl", base_dir=self.dossier)
+        self.assertEqual(self.lancer("workflows/p.yaml", sandbox_for=portail.sandbox_roots_for)[2]["status"], "done")
+        os.remove(dehors)
+        portail.mark_draft("brouillon.yaml")
+        r = self.lancer("workflows/p.yaml", sandbox_for=portail.sandbox_roots_for)[2]
+        self.assertIn("Accès refusé", r["message"])
+        self.assertFalse(Path(dehors).exists())
+
+
 if __name__ == "__main__":
     unittest.main()

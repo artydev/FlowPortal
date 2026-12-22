@@ -273,6 +273,7 @@ def _start_run(path: str, inputs: dict | None = None) -> dict:
         try:
             engine = WorkflowEngine(path,
                                     sandbox_roots=_sandbox_roots,
+                                    sandbox_for=PORTAL.sandbox_roots_for,
                                     event_callback=on_event,
                                     approval_wait=wait_approval,
                                     input_wait=wait_input,

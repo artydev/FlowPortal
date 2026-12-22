@@ -442,6 +442,13 @@ class Portal:
         """Dossiers autorisés pour ce workflow, ou None s'il n'est pas sous bac à sable."""
         return sandbox.roots(self.base) if self.sandboxed(filename) else None
 
+    def sandbox_roots_for(self, path: Path) -> list | None:
+        """Comme sandbox_roots, pour un sous-workflow désigné par son chemin (None hors du dossier des workflows)."""
+        try:
+            return self.sandbox_roots(path.name) if path.resolve().parent == self.dir.resolve() else None
+        except PortalError:                                     # nom de fichier hors norme : jamais un brouillon
+            return None
+
     def sandbox_issues(self, text: str) -> list:
         """Erreurs (ligne, message) pour les chemins littéraux de file_read / file_write hors de output/ et documents/."""
         try:

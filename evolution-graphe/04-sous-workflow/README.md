@@ -28,7 +28,7 @@ et son `ctx` est lisible par `{{appel.steps.<id>.output}}`.
 | 01 | [Nœud workflow : appel et sortie](01-noeud-workflow/README.md) | 2 | fait |
 | 02 | [Événements de l'enfant transmis au parent](02-evenements/README.md) | 2 | fait |
 | 03 | [Erreur dans l'enfant](03-erreurs-enfant/README.md) | 2 | fait |
-| 04 | [Garde-fous : appels circulaires, profondeur, fichier absent](04-garde-fous/README.md) | 3 | à faire |
+| 04 | [Garde-fous : appels circulaires, profondeur, fichier absent](04-garde-fous/README.md) | 3 | fait |
 | 05 | [Arrêt propagé à l'enfant](05-annulation/README.md) | 1 | à faire |
 | 06 | [Validation par schema.py](06-schema/README.md) | 3 | à faire |
 

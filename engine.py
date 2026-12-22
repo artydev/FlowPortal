@@ -164,6 +164,7 @@ class WorkflowEngine:
                  inputs: dict | None = None,
                  cancel=None,
                  sandbox_roots=None,
+                 sandbox_for=None,
                  _parent=None):
         """
         event_callback : callable(event: dict) — UI event bus (optional)
@@ -178,6 +179,8 @@ class WorkflowEngine:
                          ne peuvent lire ou écrire que dedans
         cancel         : threading.Event — s'il est levé, le workflow s'arrête (avant l'étape suivante, ou tout
                          de suite pour une étape shell / python / agent en cours)
+        sandbox_for    : callable(chemin: Path) -> liste | None — dossiers autorisés d'un sous-workflow, quand celui qui
+                         l'appelle n'est pas restreint : un brouillon reste sous bac à sable même appelé par un autre
         _parent        : WorkflowEngine — moteur appelant, pour un sous-workflow (voir sous_moteur)
         """
         path = Path(workflow_path)
@@ -197,6 +200,7 @@ class WorkflowEngine:
         self._input_wait    = input_wait
         self._cancel        = cancel
         self._sandbox_roots = sandbox_roots
+        self._sandbox_for   = sandbox_for
 
         # Built-in run identifier — stable for the whole execution, path-safe
         _wf_name = re.sub(r"[^\w\-]", "_", (self.wf.get("name") or "run")).strip("_") or "run"
@@ -209,11 +213,19 @@ class WorkflowEngine:
                 v = inputs[k]
             self.ctx[k] = {"output": str(v), "value": v}
 
+    @property
+    def pile(self) -> tuple:
+        """Fichiers ouverts, du workflow principal à celui-ci (appels circulaires et profondeur)."""
+        return (*(self._parent.pile if self._parent else ()), self.path.resolve())
+
     def sous_moteur(self, chemin, inputs: dict, step_id: str) -> "WorkflowEngine":
         """Moteur d'un sous-workflow appelé par l'étape `step_id` : il partage les rappels de ce moteur."""
-        enfant = WorkflowEngine(str(chemin), event_callback=self._relais(step_id, Path(chemin).name),
+        chemin = Path(chemin)
+        roots = self._sandbox_roots or (self._sandbox_for(chemin) if self._sandbox_for else None)
+        enfant = WorkflowEngine(str(chemin), event_callback=self._relais(step_id, chemin.name),
                                 approval_wait=self._approval_wait, input_wait=self._input_wait, inputs=inputs,
-                                cancel=self._cancel, sandbox_roots=self._sandbox_roots, _parent=self)
+                                cancel=self._cancel, sandbox_roots=roots, sandbox_for=self._sandbox_for,
+                                _parent=self)
         enfant._prefixe = f"{self._prefixe}{step_id}/"
         return enfant
 

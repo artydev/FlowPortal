@@ -98,7 +98,7 @@ Préparer le moteur aux évolutions suivantes sans rien changer pour les workflo
 
 Borner chaque boucle étape par étape. Aujourd'hui seul `MAX_STEP_RUNS = 500` limite tout le lancement : une boucle « corriger puis tester » avec CSAgent pourrait l'appeler environ 250 fois. On ajoute un compteur de passages exposé dans `ctx`, `max_visits` et une sortie `on_max_visits`.
 
-- [ ] [01.01 Compteur de passages dans ctx](01-max-visits/01-compteur/README.md) · 3 tests
+- [x] [01.01 Compteur de passages dans ctx](01-max-visits/01-compteur/README.md) · 3 tests
 - [ ] [01.02 Arrêt au-delà de max_visits](01-max-visits/02-limite/README.md) · 2 tests
 - [ ] [01.03 Sortie de secours on_max_visits](01-max-visits/03-redirection/README.md) · 2 tests
 - [ ] [01.04 Validation par schema.py](01-max-visits/04-schema/README.md) · 5 tests

@@ -393,5 +393,50 @@ steps:
         self.assertEqual(events[-1]["type"], "workflow_cancelled")
 
 
+class MaxVisitsTests(unittest.TestCase):
+    """Nombre de passages par étape : {{id.visits}} (evolution-graphe, étape 01)."""
+
+    _run = ResultatRunTests._run
+
+    def _demarrees(self, events):
+        return [e["step_id"] for e in events if e["type"] == "step_start"]
+
+    # ── 01.01 : compteur ──────────────────────────────────────────────────────
+    def test_visits_borne_une_boucle_et_se_lit_dans_un_gabarit(self):
+        engine, events, r = self._run("""
+name: visites
+steps:
+  - id: a
+    type: transform
+    expression: "'x'"
+    next_if:
+      - when: {">=": [{"var": "a.visits"}, 3]}
+        goto: fin
+      - goto: a
+  - id: fin
+    type: end
+    message: "{{a.visits}}"
+""")
+        self.assertEqual(self._demarrees(events), ["a", "a", "a", "fin"])
+        self.assertEqual((r["status"], r["message"]), ("done", "3"))
+        self.assertEqual(engine.ctx["fin"]["visits"], 1)
+
+    def test_visits_compte_une_etape_sautee_et_une_etape_en_erreur(self):
+        engine, _, _ = self._run("""
+name: visites
+steps:
+  - id: sautee
+    type: transform
+    expression: "'x'"
+    skip_if: "1 == 1"
+  - id: casse
+    type: python
+    code: "raise SystemExit(3)"
+    continue_on_error: true
+""")
+        self.assertEqual(engine.ctx["sautee"], {"output": "", "status": "skipped", "visits": 1})
+        self.assertEqual((engine.ctx["casse"]["status"], engine.ctx["casse"]["visits"]), ("error", 1))
+
+
 if __name__ == "__main__":
     unittest.main()

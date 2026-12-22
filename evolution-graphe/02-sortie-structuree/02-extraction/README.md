@@ -1,6 +1,6 @@
 # 02.02 · Extraction du JSON d'une réponse
 
-Étape : [02 · Sortie structurée de l'étape agent (output_schema)](../README.md) · statut : à faire
+Étape : [02 · Sortie structurée de l'étape agent (output_schema)](../README.md) · statut : fait
 
 ## Objectif
 
@@ -33,4 +33,13 @@ python evolution-graphe/lancer_tests.py 02-sortie-structuree/02-extraction
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-22)
+
+- Un bloc d'un autre langage (```python…) est ignoré ; un bloc ``` sans langage est essayé.
+- Les accolades et les ``` placés dans une chaîne JSON ne trompent pas l'extraction.
+- Réponse coupée ou dernier bloc ```json mal écrit : `None`, donc une relance. On ne prend ni un
+  morceau d'objet imbriqué, ni une version antérieure de la réponse.
+- `NaN` et `Infinity`, que Python lirait, sont refusés : ils échapperaient aux bornes.
+- 8 tests ajoutés (classe `ExtraireJsonTests`).

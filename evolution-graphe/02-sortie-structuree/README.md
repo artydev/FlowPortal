@@ -25,7 +25,7 @@ réutilisé par l'étape `route` (étape 06).
 | # | Sous-étape | Tests | Statut |
 | --- | --- | --- | --- |
 | 01 | [Validation d'un JSON contre un schéma](01-validation/README.md) | 6 | fait |
-| 02 | [Extraction du JSON d'une réponse](02-extraction/README.md) | 5 | à faire |
+| 02 | [Extraction du JSON d'une réponse](02-extraction/README.md) | 5 | fait |
 | 03 | [Consigne ajoutée au prompt](03-consigne/README.md) | 2 | à faire |
 | 04 | [Intégration dans l'étape agent](04-integration-agent/README.md) | 4 | à faire |
 | 05 | [Relance si la réponse n'est pas conforme](05-relance/README.md) | 2 | à faire |

@@ -54,7 +54,7 @@ flowchart LR
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 00 | [Socle commun](00-socle/README.md) | prérequis | Phase 0 | — | 3/3 | 12 | fait |
 | 01 | [Limite de passages par étape (max_visits)](01-max-visits/README.md) | P1 | Phase 1 | 00 | 5/5 | 15 | fait |
-| 02 | [Sortie structurée de l'étape agent (output_schema)](02-sortie-structuree/README.md) | P2 | Phase 1 | 00 | 1/6 | 22 | en cours |
+| 02 | [Sortie structurée de l'étape agent (output_schema)](02-sortie-structuree/README.md) | P2 | Phase 1 | 00 | 2/6 | 22 | en cours |
 | 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 0/5 | 12 | à faire |
 | 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 0/6 | 13 | à faire |
 | 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 0/6 | 15 | à faire |
@@ -109,7 +109,7 @@ Borner chaque boucle étape par étape. Aujourd'hui seul `MAX_STEP_RUNS = 500` l
 Faire renvoyer à l'étape `agent` un JSON vérifié, rangé dans `ctx[id]['data']`, pour router de façon fiable avec `next_if` (`{"var": "analyse.data.urgence"}`) et lire des champs dans les gabarits (`{{analyse.data.categorie}}`). Le code de validation va dans un module autonome `sortie_structuree.py`, réutilisé par l'étape `route` (étape 06).
 
 - [x] [02.01 Validation d'un JSON contre un schéma](02-sortie-structuree/01-validation/README.md) · 6 tests
-- [ ] [02.02 Extraction du JSON d'une réponse](02-sortie-structuree/02-extraction/README.md) · 5 tests
+- [x] [02.02 Extraction du JSON d'une réponse](02-sortie-structuree/02-extraction/README.md) · 5 tests
 - [ ] [02.03 Consigne ajoutée au prompt](02-sortie-structuree/03-consigne/README.md) · 2 tests
 - [ ] [02.04 Intégration dans l'étape agent](02-sortie-structuree/04-integration-agent/README.md) · 4 tests
 - [ ] [02.05 Relance si la réponse n'est pas conforme](02-sortie-structuree/05-relance/README.md) · 2 tests
@@ -224,6 +224,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 01.05 | `schema.aretes()`, `cycles()` et `cycles_sans_limite()` ; avertissement pour une étape `agent` dans une boucle que rien ne limite (D2 : avertissement par défaut). 5 tests ajoutés. | Claude |
 | 2026-12-22 | 01 | Étape terminée : 15/15 dans `lancer_tests.py 01-max-visits`, 421/421 dans la suite existante, `engine.py --check` sans erreur sur les 35 workflows. `demo_autofix.yaml` réécrit en boucle bornée (2 tests). Rapport : [01-max-visits/RAPPORT.md](01-max-visits/RAPPORT.md). | Claude |
 | 2026-12-22 | 02.01 | `sortie_structuree.valider()` : type, required, properties, enum, minimum, maximum, items, sans dépendance externe (D3). 7 tests dans le nouveau fichier `tests/test_sortie_structuree.py`. | Claude |
+| 2026-12-22 | 02.02 | `sortie_structuree.extraire_json()` : texte entier, dernier bloc ```json, dernier objet `{…}` ; une réponse coupée donne `None`. 8 tests ajoutés. | Claude |
 
 ## Contenu du dossier
 

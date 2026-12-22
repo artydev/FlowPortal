@@ -4,11 +4,13 @@ sortie_structuree.py — réponse JSON vérifiée d'un LLM (mot-clé `output_sch
 Sans dépendance externe, utilisable par tout nœud qui interroge CSAgent :
 
     valider(donnees, schema)            → liste des erreurs en français ([] si conforme)
+    extraire_json(texte)                → le JSON contenu dans une réponse, None s'il n'y en a pas
 
 Le schéma est un sous-ensemble de JSON Schema : type, required, properties, enum, minimum, maximum, items.
 """
 
 import json
+import re
 
 # ── types gérés ───────────────────────────────────────────────────────────────
 _ARTICLES = {"object": "un objet", "string": "un texte", "integer": "un entier", "number": "un nombre",
@@ -66,3 +68,81 @@ def valider(donnees, schema: dict, chemin: str = "") -> list:
         for i, element in enumerate(donnees):
             erreurs += valider(element, schema["items"], f"{chemin}[{i}]")
     return erreurs
+
+
+# ── extraction ────────────────────────────────────────────────────────────────
+# Bloc ``` … ``` dont les clôtures sont en début de ligne (une valeur JSON ne contient pas de vrai retour à la
+# ligne : une clôture ne peut donc pas s'y cacher). Un bloc jamais refermé va jusqu'à la fin du texte.
+_BLOC_RE = re.compile(r"^[ \t]*```[ \t]*(\w*)[^\n]*\n(.*?)(?:^[ \t]*```[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)
+_ILLISIBLE = object()
+
+
+def _constante_refusee(nom):
+    raise ValueError(f"{nom} n'est pas du JSON")         # json.loads accepterait NaN et Infinity
+
+
+_decodeur = json.JSONDecoder(parse_constant=_constante_refusee)
+
+
+def _lire(texte: str):
+    try:
+        return _decodeur.decode(texte)
+    except (ValueError, RecursionError):
+        return _ILLISIBLE
+
+
+def _fin_accolade(texte: str, debut: int) -> int:
+    """Position qui suit l'accolade fermant celle de `debut` (celles des chaînes "…" ne comptent pas) ; -1 si aucune."""
+    niveau, dans_chaine, i = 0, False, debut
+    while i < len(texte):
+        c = texte[i]
+        if dans_chaine:
+            if c == "\\":
+                i += 1
+            elif c == '"':
+                dans_chaine = False
+        elif c == '"':
+            dans_chaine = True
+        elif c == "{":
+            niveau += 1
+        elif c == "}":
+            niveau -= 1
+            if niveau == 0:
+                return i + 1
+        i += 1
+    return -1
+
+
+def _dernier_objet(texte: str):
+    """Dernier objet {…} lisible du texte. Une accolade jamais refermée (réponse coupée) rend le tout illisible :
+    mieux vaut redemander que prendre un morceau d'objet ou une version antérieure."""
+    trouve, debut = _ILLISIBLE, texte.find("{")
+    while debut != -1:
+        fin = _fin_accolade(texte, debut)
+        if fin == -1:
+            return _ILLISIBLE
+        objet = _lire(texte[debut:fin])
+        if objet is not _ILLISIBLE:
+            trouve = objet
+        debut = texte.find("{", fin)
+    return trouve
+
+
+def extraire_json(texte: str):
+    """JSON contenu dans la réponse d'un LLM : le texte entier, sinon le dernier bloc ```json (ou ``` sans
+    langage), sinon le dernier objet {…}. None si rien n'est lisible."""
+    texte = str(texte or "")
+    valeur = _lire(texte)
+    if valeur is _ILLISIBLE:
+        blocs = [(langage.lower(), contenu) for langage, contenu in _BLOC_RE.findall(texte)]
+        for langage, contenu in reversed(blocs):
+            if langage not in ("json", ""):
+                continue
+            valeur = _lire(contenu)
+            if valeur is not _ILLISIBLE:
+                break
+            if langage == "json":                         # le dernier bloc json fait foi, même mal écrit
+                return None
+    if valeur is _ILLISIBLE:
+        valeur = _dernier_objet(texte)
+    return None if valeur is _ILLISIBLE else valeur

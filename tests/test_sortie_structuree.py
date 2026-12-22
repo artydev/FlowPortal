@@ -55,5 +55,41 @@ class ValiderTests(unittest.TestCase):
         self.assertEqual(ss.valider([1], self.SCHEMA), ["réponse : [1] n'est pas un objet (object)"])
 
 
+class ExtraireJsonTests(unittest.TestCase):
+
+    def _cas(self, attendu, *textes):
+        for texte in textes:
+            with self.subTest(texte=texte):
+                self.assertEqual(ss.extraire_json(texte), attendu)
+
+    def test_objet_seul_en_bloc_ou_dans_une_phrase(self):
+        self._cas({"a": 1}, ' {"a": 1}\n', 'Voici :\n```json\n{"a": 1}\n```\nVoilà.', '```\n{"a": 1}\n```',
+                  '```JSON\r\n{"a": 1}\r\n```', 'Réponse {"a": 1}.', '```json {"a": 1} ```')
+
+    def test_le_dernier_gagne(self):
+        self._cas({"a": 9}, '```json\n{"a": 1}\n```\ncorrection\n```json\n{"a": 9}\n```', '{"a": 1} puis {"a": 9}')
+
+    def test_bloc_d_un_autre_langage_ignore(self):
+        self._cas({"a": 1}, '```json\n{"a": 1}\n```\n```python\nx = {}\n```')
+
+    def test_accolades_et_clotures_dans_une_chaine(self):
+        self._cas({"a": '} { \\" ```'}, 'ok {"a": "} { \\\\\\" ```"} fin')
+        self._cas({"a": "```"}, '```json\n{"a": "```"}\n```')
+
+    def test_accolades_qui_ne_sont_pas_du_json(self):
+        self._cas({"a": 1}, 'remplace {nom} : {"a": 1} ou {autre}')
+
+    def test_reponse_coupee_ou_mal_ecrite(self):
+        # ni l'objet imbriqué, ni la version précédente : il faut redemander
+        self._cas(None, '{"urgence": 4, "auteur": {"nom": "Ada"}', '```json\n{"a": 1}\n```\n```json\n{"a": 9,}\n```',
+                  '```json\n{"a": 1}\n```\n```json\n{"a": ', '{"x": {"a": 1}, y}')
+
+    def test_rien_de_lisible(self):
+        self._cas(None, "", None, "pas de json", "{}}{", '{"a": NaN}', "[" * 200000)
+
+    def test_bloc_non_referme_mais_complet(self):
+        self._cas({"a": 1}, '```json\n{"a": 1}')
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -469,6 +469,49 @@ steps:
         self.assertEqual((r["status"], r["message"]), ("done", "ok"))
         self.assertNotIn("workflow_error", [e["type"] for e in events])
 
+    # ── 01.03 : sortie de secours ─────────────────────────────────────────────
+    def test_on_max_visits_saute_l_etape_et_va_a_la_cible(self):
+        _, events, r = self._run("""
+name: secours
+steps:
+  - id: a
+    type: transform
+    expression: "'x'"
+    max_visits: 2
+    on_max_visits: secours
+    next: a
+  - id: secours
+    type: log
+    message: "abandon"
+  - id: fin
+    type: end
+    message: "{{a.output}} après {{a.visits}} passages"
+""")
+        self.assertEqual(self._demarrees(events), ["a", "a", "secours", "fin"])
+        self.assertEqual((r["status"], r["message"]), ("done", "x après 2 passages"))
+        skip, = [e for e in events if e["type"] == "step_skip"]
+        self.assertEqual((skip["step_id"], skip["cause"], skip["reason"]), ("a", "max_visits", "max_visits (2) atteint"))
+
+    def test_sorties_de_secours_circulaires_arretees_par_max_step_runs(self):
+        _, _, r = self._run("""
+name: circulaire
+steps:
+  - id: a
+    type: transform
+    expression: "'x'"
+    max_visits: 1
+    on_max_visits: b
+    next: b
+  - id: b
+    type: transform
+    expression: "'x'"
+    max_visits: 1
+    on_max_visits: a
+    next: a
+""")
+        self.assertEqual(r["status"], "error")
+        self.assertIn("boucle probable", r["message"])
+
 
 if __name__ == "__main__":
     unittest.main()

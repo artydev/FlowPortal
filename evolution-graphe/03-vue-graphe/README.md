@@ -23,7 +23,7 @@ dans l'historique. La logique (`Portal.graph`) reste testable sans navigateur, c
 
 | # | Sous-étape | Tests | Statut |
 | --- | --- | --- | --- |
-| 01 | [Portal.graph(nom) : nœuds et arêtes](01-api-graphe/README.md) | 5 | à faire |
+| 01 | [Portal.graph(nom) : nœuds et arêtes](01-api-graphe/README.md) | 5 | fait |
 | 02 | [Cycles et limites](02-cycles/README.md) | 3 | à faire |
 | 03 | [next_if transmis au démarrage](03-evenement-demarrage/README.md) | 1 | à faire |
 | 04 | [Chemin parcouru enregistré dans l'historique](04-chemin-parcouru/README.md) | 1 | à faire |

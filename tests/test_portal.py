@@ -441,5 +441,74 @@ class RealWorkflowsTests(unittest.TestCase):
                 self.assertTrue(c["steps"], c["filename"])
 
 
+class GraphTests(Base):
+    """Portal.graph : nœuds et arêtes de l'onglet « Graphe »."""
+
+    LINEAIRE = ("name: l\nsteps:\n  - id: a\n    type: transform\n    expression: \"'x'\"\n"
+                "  - id: porte\n    type: human_approval\n    description: Valider\n    message: ok ?\n"
+                "    on_approve: b\n    on_reject: fin\n"
+                "  - id: b\n    type: log\n    message: b\n    next: fin\n  - id: fin\n    type: end\n")
+    BOUCLE = ("name: b\nsteps:\n  - id: tester\n    type: transform\n    expression: \"'ko'\"\n    next_if:\n"
+              "      - when: {\"==\": [{\"var\": \"tester.output\"}, \"ok\"]}\n        goto: fin\n"
+              "      - goto: corriger\n  - id: corriger\n    type: agent\n    prompt: x\n    max_visits: 3\n"
+              "    on_max_visits: fin\n    next: tester\n  - id: fin\n    type: end\n")
+
+    def graph(self, text):
+        (self.wdir / "g.yaml").write_text(text, encoding="utf-8")
+        return self.portal.graph("g.yaml")
+
+    def test_noeuds(self):
+        nodes = self.graph(self.LINEAIRE)["nodes"]
+        self.assertEqual([(n["id"], n["shape"]) for n in nodes],
+                         [("a", "step"), ("porte", "decision"), ("b", "step"), ("fin", "end")])
+        self.assertEqual(nodes[1]["label"], "Valider")
+        self.assertEqual(nodes[0]["label"], "a")
+        self.assertEqual({n["id"]: n["shape"] for n in self.graph(self.BOUCLE)["nodes"]}["tester"], "decision")
+
+    def test_aretes_et_libelles(self):
+        self.assertEqual([(e["from"], e["to"], e["kind"], e["label"]) for e in self.graph(self.LINEAIRE)["edges"]], [
+            ("a", "porte", "sequence", ""), ("porte", "b", "approve", "approuvé"),
+            ("porte", "fin", "reject", "refusé"), ("b", "fin", "next", "")])
+        self.assertEqual([(e["from"], e["to"], e["kind"], e["label"]) for e in self.graph(self.BOUCLE)["edges"]], [
+            ("tester", "fin", "condition", "tester = ok"), ("tester", "corriger", "condition", "sinon"),
+            ("corriger", "fin", "max_visits", "max 3 atteint"), ("corriger", "tester", "next", "")])
+
+    def test_suite_quand_aucune_branche_ne_convient(self):
+        g = self.graph("name: x\nsteps:\n  - id: a\n    type: log\n    message: m\n    next_if:\n"
+                       "      - when: true\n        goto: c\n  - id: b\n    type: log\n    message: m\n"
+                       "  - id: c\n    type: end\n")
+        self.assertIn({"from": "a", "to": "b", "kind": "sequence", "label": "sinon"}, g["edges"])
+
+    def test_ids_manquants_numeriques_ou_en_double(self):
+        g = self.graph("steps:\n  - type: log\n    message: x\n  - id: 2\n    type: log\n    message: x\n"
+                       "  - type: log\n    message: x\n  - id: 2\n    type: end\n")
+        self.assertEqual([n["id"] for n in g["nodes"]], ["step_1", "2", "step_3"])
+        # le moteur ne passe pas à une étape sans id : pas d'arête 2 → step_3
+        self.assertEqual([(e["from"], e["to"]) for e in g["edges"]], [("step_1", "2"), ("step_3", "2")])
+
+    def test_cible_inexistante_ignoree(self):
+        g = self.graph("steps:\n  - id: a\n    type: log\n    message: x\n    next: nulle_part\n")
+        self.assertEqual((len(g["nodes"]), g["edges"]), (1, []))
+
+    def test_erreurs(self):
+        for text in ("steps: [", "- liste", "name: x", "steps: 3"):
+            with self.subTest(text=text), self.assertRaises(PortalError):
+                self.graph(text)
+        for name in ("absent.yaml", "../g.yaml"):
+            with self.subTest(name=name), self.assertRaises(PortalError):
+                self.portal.graph(name)
+
+    def test_tous_les_workflows_livres(self):
+        for folder in ("workflows", "library"):
+            livres = Portal(ROOT / folder, self.root / "runs.jsonl", base_dir=ROOT)
+            for path in sorted((ROOT / folder).glob("*.yaml")):
+                with self.subTest(path=path.name):
+                    g = livres.graph(path.name)
+                    ids = [n["id"] for n in g["nodes"]]
+                    self.assertTrue(ids)
+                    self.assertTrue(all(e["from"] in ids and e["to"] in ids for e in g["edges"]))
+                    json.dumps(g)
+
+
 if __name__ == "__main__":
     unittest.main()

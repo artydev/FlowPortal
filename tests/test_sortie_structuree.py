@@ -1,13 +1,23 @@
 """sortie_structuree.py et mot-clé output_schema de l'étape agent."""
 
+import contextlib
+import io
+import json
+import os
 import sys
+import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
+from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import engine  # noqa: E402
 import sortie_structuree as ss  # noqa: E402
 
 
@@ -105,6 +115,80 @@ class ConsigneTests(unittest.TestCase):
         t = ss.consigne("Classe", self.SCHEMA, ["urgence : 7 > maximum 5", "x : champ obligatoire manquant"])
         self.assertIn("- urgence : 7 > maximum 5\n- x : champ obligatoire manquant", t)
         self.assertIn("ne le refais pas", t)
+
+
+class AgentTests(unittest.TestCase):
+    """Étape agent avec output_schema, contre un faux CSAgent (SSE sur 127.0.0.1)."""
+
+    SCHEMA = """
+    output_schema:
+      required: [categorie, urgence]
+      properties:
+        categorie: {enum: [bug, demande]}
+        urgence: {type: integer, minimum: 1, maximum: 5}"""
+
+    def setUp(self):
+        self.prompts, self.reponses, self.evenements = [], [], []
+        test = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                test.prompts.append(parse_qs(urlparse(self.path).query)["prompt"][0])
+                self.send_response(200)
+                self.end_headers()
+                kind, data = test.reponses.pop(0)
+                for ev in ({"type": kind, "data": data}, {"type": "done", "data": ""}):
+                    self.wfile.write(b"data: " + json.dumps(ev).encode() + b"\n\n")
+
+        serveur = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=serveur.serve_forever, args=(0.05,), daemon=True).start()
+        self.addCleanup(serveur.server_close)
+        self.addCleanup(serveur.shutdown)
+        self.url = f"http://127.0.0.1:{serveur.server_port}"
+        sans_proxy = mock.patch.dict(os.environ, {"NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"})
+        sans_proxy.start()
+        self.addCleanup(sans_proxy.stop)
+
+    def _run(self, *reponses, schema=SCHEMA, options="", **kwargs):
+        self.reponses[:] = [r if isinstance(r, tuple) else ("thought", r) for r in reponses]
+        texte = f"""
+name: t
+steps:
+  - id: analyse
+    type: agent
+    prompt: "Classe ce ticket"
+    csagent_url: {self.url}{schema}{options}
+    next_if:
+      - when: {{">=": [{{"var": "analyse.data.urgence"}}, 4]}}
+        goto: escalade
+      - goto: normal
+  - id: normal
+    type: end
+    message: normal
+  - id: escalade
+    type: end
+    message: "escalade {{{{analyse.data.categorie}}}}"
+"""
+        with tempfile.TemporaryDirectory() as dossier, contextlib.redirect_stdout(io.StringIO()):
+            chemin = Path(dossier) / "wf.yaml"
+            chemin.write_text(texte, encoding="utf-8")
+            return engine.WorkflowEngine(str(chemin), event_callback=self.evenements.append, **kwargs).run()
+
+    def test_data_route_et_gabarit(self):
+        r = self._run('Voici :\n```json\n{"categorie": "bug", "urgence": 4}\n```')
+        self.assertEqual(r["ctx"]["analyse"]["data"], {"categorie": "bug", "urgence": 4})
+        self.assertEqual((r["status"], r["message"]), ("done", "escalade bug"))
+        self.assertTrue(self.prompts[0].startswith("Classe ce ticket\n\n"))
+        self.assertIn('"type": "object"', self.prompts[0])          # type implicite de la racine
+
+    def test_sans_schema_rien_ne_change(self):
+        r = self._run('{"urgence": 5}', schema="")
+        self.assertEqual(self.prompts, ["Classe ce ticket"])
+        self.assertEqual(r["ctx"]["analyse"],
+                         {"output": '{"urgence": 5}', "thoughts": '{"urgence": 5}', "status": "ok", "visits": 1})
 
 
 if __name__ == "__main__":

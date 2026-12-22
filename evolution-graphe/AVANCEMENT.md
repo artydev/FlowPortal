@@ -52,7 +52,7 @@ flowchart LR
 
 | # | Étape | Réf. | Phase | Dépend de | Sous-étapes | Tests | Statut |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 00 | [Socle commun](00-socle/README.md) | prérequis | Phase 0 | — | 0/3 | 12 | à faire |
+| 00 | [Socle commun](00-socle/README.md) | prérequis | Phase 0 | — | 1/3 | 12 | en cours |
 | 01 | [Limite de passages par étape (max_visits)](01-max-visits/README.md) | P1 | Phase 1 | 00 | 0/5 | 15 | à faire |
 | 02 | [Sortie structurée de l'étape agent (output_schema)](02-sortie-structuree/README.md) | P2 | Phase 1 | 00 | 0/6 | 22 | à faire |
 | 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 0/5 | 12 | à faire |
@@ -90,7 +90,7 @@ Un prototype jetable de 00 et de 01.01 à 01.03 a servi à vérifier que ces tes
 
 Préparer le moteur aux évolutions suivantes sans rien changer pour les workflows existants : figer le comportement actuel par des tests de non-régression, permettre aux gabarits `{{…}}` de lire des chemins imbriqués, et faire renvoyer un résultat à `WorkflowEngine.run()`. Ces deux changements servent P2, P3, P5 et P6.
 
-- [ ] [00.01 Tests de non-régression du moteur actuel](00-socle/01-non-regression/README.md) · 4 tests
+- [x] [00.01 Tests de non-régression du moteur actuel](00-socle/01-non-regression/README.md) · 4 tests
 - [ ] [00.02 Gabarits sur des chemins imbriqués](00-socle/02-chemins-imbriques/README.md) · 5 tests
 - [ ] [00.03 run() renvoie un résultat](00-socle/03-resultat-run/README.md) · 3 tests
 
@@ -213,6 +213,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | Date | Étape | Ce qui a été fait | Qui |
 | --- | --- | --- | --- |
 | 2026-12-20 | — | Création du dossier de suivi, des README et des tests intermédiaires | |
+| 2026-12-21 | 00.01 | Les 4 tests de non-régression sont copiés dans `tests/test_engine.py` (classe `NonRegressionRoutageTests`) : ils tournent avec la suite existante (390 tests verts) et restent dans `evolution-graphe/`. Aucun changement du moteur. | Claude |
 
 ## Contenu du dossier
 

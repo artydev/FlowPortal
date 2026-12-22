@@ -1,6 +1,6 @@
 # 00 · Socle commun
 
-Référence : **prérequis** du document « FlowPortal : évolutions vers un moteur de graphe d'orchestration LLM » · Phase 0 · statut : à faire
+Référence : **prérequis** du document « FlowPortal : évolutions vers un moteur de graphe d'orchestration LLM » · Phase 0 · statut : en cours
 
 ## Objectif
 
@@ -22,7 +22,7 @@ aucune étape
 
 | # | Sous-étape | Tests | Statut |
 | --- | --- | --- | --- |
-| 01 | [Tests de non-régression du moteur actuel](01-non-regression/README.md) | 4 | à faire |
+| 01 | [Tests de non-régression du moteur actuel](01-non-regression/README.md) | 4 | fait |
 | 02 | [Gabarits sur des chemins imbriqués](02-chemins-imbriques/README.md) | 5 | à faire |
 | 03 | [run() renvoie un résultat](03-resultat-run/README.md) | 3 | à faire |
 

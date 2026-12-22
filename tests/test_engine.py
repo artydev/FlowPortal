@@ -96,9 +96,6 @@ class EvalExprTests(unittest.TestCase):
         self.assertFalse(eval_expr("__import__('os').system('exit 0')", {}))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class SkipIfBranchTests(unittest.TestCase):
     """Une étape sautée par skip_if poursuit le flux normal (on_approve), jamais on_reject (issue #5)."""
@@ -141,3 +138,97 @@ steps:
         events = self._run(self.GATE_LOOP)
         starts = [e["step_id"] for e in events if e["type"] == "step_start"]
         self.assertEqual(starts, ["go", "fin_ok"])
+
+
+class NonRegressionRoutageTests(unittest.TestCase):
+    """Comportement actuel du routage et des garde-fous, figé avant les évolutions du moteur
+    (evolution-graphe, étape 00.01). Ces tests doivent rester verts à chaque étape."""
+
+    def _run(self, yaml_text):
+        import tempfile
+        from engine import WorkflowEngine
+        events = []
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "wf.yaml"
+            path.write_text(yaml_text, encoding="utf-8")
+            engine = WorkflowEngine(str(path), event_callback=events.append)
+            engine.run()
+        return engine, events
+
+    @staticmethod
+    def _starts(events):
+        return [e["step_id"] for e in events if e["type"] == "step_start"]
+
+    def test_next_if_choisit_la_premiere_branche_vraie(self):
+        _, events = self._run("""
+name: routage
+steps:
+  - id: statut
+    type: transform
+    expression: "'ROUGE'"
+    next_if:
+      - when: {"==": [{"var": "statut.output"}, "ROUGE"]}
+        goto: escalade
+      - goto: fin
+  - id: autre
+    type: log
+    message: "ne doit pas s'exécuter"
+  - id: escalade
+    type: log
+    message: "escalade"
+    next: fin
+  - id: fin
+    type: end
+""")
+        self.assertEqual(self._starts(events), ["statut", "escalade", "fin"])
+
+    def test_branche_sans_when_sert_de_defaut(self):
+        _, events = self._run("""
+name: defaut
+steps:
+  - id: statut
+    type: transform
+    expression: "'VERT'"
+    next_if:
+      - when: {"==": [{"var": "statut.output"}, "ROUGE"]}
+        goto: escalade
+      - goto: fin
+  - id: escalade
+    type: log
+    message: "x"
+  - id: fin
+    type: end
+""")
+        self.assertEqual(self._starts(events), ["statut", "fin"])
+
+    def test_boucle_infinie_arretee_par_max_step_runs(self):
+        import engine
+        _, events = self._run("""
+name: boucle
+steps:
+  - id: a
+    type: transform
+    expression: "'x'"
+    next: a
+""")
+        self.assertIn("workflow_error", [e["type"] for e in events])
+        self.assertNotIn("workflow_done", [e["type"] for e in events])
+        self.assertEqual(self._starts(events).count("a"), engine.MAX_STEP_RUNS)
+
+    def test_ctx_contient_le_resultat_de_chaque_etape(self):
+        engine, _ = self._run("""
+name: ctx
+steps:
+  - id: a
+    type: transform
+    expression: "'bonjour'"
+  - id: fin
+    type: end
+    message: "{{a.output}}"
+""")
+        self.assertEqual(engine.ctx["a"]["output"], "bonjour")
+        self.assertEqual(engine.ctx["fin"]["output"], "bonjour")
+
+
+if __name__ == "__main__":
+    unittest.main()

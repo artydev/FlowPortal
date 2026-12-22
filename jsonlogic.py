@@ -68,6 +68,13 @@ _OPS = {
     "count": lambda *a: sum(1 for x in a if _truthy(x)),
 }
 
+OPERATEURS = frozenset(_OPS) | {"var", "and", "or", "if"}       # ces quatre-là sont traités dans apply()
+
+
+def est_regle(valeur) -> bool:
+    """Vrai pour une règle (dictionnaire dont la seule clé est un opérateur), faux pour un dictionnaire de données."""
+    return isinstance(valeur, dict) and len(valeur) == 1 and next(iter(valeur)) in OPERATEURS
+
 
 def apply(rule, data=None):
     """Évalue `rule` (dict JsonLogic) sur `data`. Une valeur non-dict est renvoyée telle quelle."""

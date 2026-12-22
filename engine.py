@@ -286,13 +286,24 @@ class WorkflowEngine:
         nouveau = dict(self.ctx["state"])
         for nom, valeur in step["set"].items():
             try:
-                nouveau[nom] = etat.fusionner(nouveau[nom], resolve_value(valeur, self.ctx), self.wf["state"][nom])
+                nouveau[nom] = etat.fusionner(nouveau[nom], self._valeur_set(nom, valeur), self.wf["state"][nom])
             except ValueError as exc:
                 return f"set, variable « {nom} » : {exc}"
         self.ctx["state"] = nouveau
         for nom in step["set"]:
             print(c(DIM, f"  state.{nom} = {etat.apercu(nouveau[nom])}"))
         return None
+
+    def _valeur_set(self, nom: str, valeur):
+        """Valeur d'une ligne de `set:` : règle JsonLogic évaluée sur ctx, sinon gabarits résolus."""
+        if not jsonlogic.est_regle(valeur):
+            return resolve_value(valeur, self.ctx)
+        try:
+            resultat = jsonlogic.apply(valeur, self.ctx)
+        except Exception as exc:
+            raise ValueError(f"règle JsonLogic {etat.apercu(valeur)} impossible à évaluer ({exc})") from None
+        # « and », « or » et « var » rendent une valeur quelconque : une variable booléenne en garde le vrai ou le faux
+        return bool(resultat) if self.wf["state"][nom]["type"] == "boolean" else resultat
 
     def _set_echoue(self, step: dict, sid: str, probleme: str, duree: float = 0) -> bool:
         """Signale un `set:` impossible. True si le workflow continue (continue_on_error, variables inchangées)."""

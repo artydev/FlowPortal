@@ -232,5 +232,41 @@ class ReglesTests(unittest.TestCase):
         self.assertEqual(etat.fusionner(["a"], ["b"], {"type": "list"}), ["b"])
 
 
+class RegleJsonLogicTests(unittest.TestCase):
+    """05.04 : valeur de set: calculée par une règle JsonLogic."""
+
+    def lancer(self, declaration, valeur):
+        m, _, r = lancer("name: j\nstate:\n  v: " + declaration + "\nsteps:\n  - id: a\n    type: transform\n"
+                         "    expression: \"[1, 2]\"\n    set: {v: " + valeur + "}\n")
+        return m.ctx["state"]["v"], r
+
+    def test_calcul(self):
+        self.assertEqual(self.lancer("{type: integer, default: 3}", '{"+": [{"var": "state.v"}, 1]}')[0], 4)
+        self.assertEqual(self.lancer("{type: list}", '{"var": "a.value"}')[0], [1, 2])
+
+    def test_booleen_garde_le_vrai_ou_le_faux(self):
+        self.assertIs(self.lancer("{type: boolean}", '{"and": [true, {"var": "a.value"}]}')[0], True)
+        self.assertIs(self.lancer("{type: boolean, default: true}", '{"var": "a.inconnu"}')[0], False)
+
+    def test_dictionnaire_de_donnees(self):
+        """Un dictionnaire dont la clé n'est pas un opérateur, ou à plusieurs clés, reste une donnée."""
+        self.assertEqual(self.lancer("{type: dict}", '{"os": linux}')[0], {"os": "linux"})
+        self.assertEqual(self.lancer("{type: dict}", '{"min": 1, "max": 2}')[0], {"min": 1, "max": 2})
+
+    def test_regle_impossible_a_evaluer(self):
+        valeur, r = self.lancer("{type: integer}", '{"+": [{"var": "a.output"}, 1]}')
+        self.assertEqual((valeur, r["status"]), (0, "error"))
+        self.assertIn("impossible à évaluer", r["message"])
+
+    def test_operateurs_connus(self):
+        import jsonlogic
+        for operateur in jsonlogic.OPERATEURS:        # chacun est accepté par apply()
+            with self.subTest(operateur=operateur):
+                try:
+                    jsonlogic.apply({operateur: [1, 1]}, {})
+                except TypeError:
+                    pass                              # nombre d'arguments
+
+
 if __name__ == "__main__":
     unittest.main()

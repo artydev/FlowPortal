@@ -57,7 +57,7 @@ flowchart LR
 | 02 | [Sortie structurée de l'étape agent (output_schema)](02-sortie-structuree/README.md) | P2 | Phase 1 | 00 | 6/6 | 22 | fait |
 | 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 5/5 | 12 | fait |
 | 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 6/6 | 13 | fait |
-| 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 3/6 | 15 | en cours |
+| 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 4/6 | 15 | en cours |
 | 06 | [Étape route : le LLM choisit parmi des branches déclarées](06-etape-route/README.md) | P8 | Phase 2 | 02, 03 | 0/5 | 10 | à faire |
 | 07 | [Sauvegarde et reprise d'un lancement](07-reprise/README.md) | P4 | Phase 3 | 00, 01, 05 | 0/8 | 10 | à faire |
 | 08 | [Étape parallel](08-etape-parallele/README.md) | P5 | Phase 3 | 00 | 0/7 | 10 | à faire |
@@ -143,7 +143,7 @@ Donner au workflow un état déclaré qui survit aux passages d'une boucle : des
 - [x] [05.01 Déclaration et valeurs initiales](05-variables-etat/01-declaration/README.md) · 1 tests
 - [x] [05.02 set: avec la règle replace](05-variables-etat/02-set-replace/README.md) · 3 tests
 - [x] [05.03 Règles append, add et merge](05-variables-etat/03-reducteurs/README.md) · 3 tests
-- [ ] [05.04 Valeurs calculées par JsonLogic](05-variables-etat/04-valeurs-jsonlogic/README.md) · 1 tests
+- [x] [05.04 Valeurs calculées par JsonLogic](05-variables-etat/04-valeurs-jsonlogic/README.md) · 1 tests
 - [ ] [05.05 Lecture dans les gabarits et le routage](05-variables-etat/05-lecture/README.md) · 2 tests
 - [ ] [05.06 Validation par schema.py](05-variables-etat/06-schema/README.md) · 5 tests
 
@@ -246,6 +246,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 05.01 | Nouveau module `etat.py` : types et valeurs de départ. `ctx['state']` est créé au démarrage quand le workflow a un bloc `state:` ; une étape d'id `state` est alors refusée. 4 tests dans le nouveau fichier `tests/test_etat.py`. | Claude |
 | 2026-12-22 | 05.02 | `set:` appliqué après l'étape (`WorkflowEngine._apply_set`), valeurs converties dans le type déclaré (`etat.convertir`). Valeur impossible : étape en erreur, ou avertissement avec `continue_on_error`. 9 tests ajoutés. | Claude |
 | 2026-12-22 | 05.03 | Règles `append`, `add` et `merge` dans `etat.fusionner()` ; `replace` quand `reduce` est absent. 4 tests ajoutés. | Claude |
+| 2026-12-22 | 05.04 | `jsonlogic.est_regle()` distingue une règle d'un dictionnaire de données ; la règle est évaluée sur `ctx`, état compris. 5 tests ajoutés. | Claude |
 
 ## Contenu du dossier
 

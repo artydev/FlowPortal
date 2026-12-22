@@ -592,5 +592,7 @@ test("findFailedStep descend jusqu'à l'étape du sous-workflow", () => {
   assert.equal(core.findFailedStep([{ id: "a", status: "error", children: [{ id: "a/x", status: "ok" }, casse] }]), casse);
   // échec toléré dans l'enfant : l'étape appelante a réussi, il n'y a pas d'échec à montrer
   assert.equal(core.findFailedStep([{ id: "a", status: "ok", children: [casse] }]), undefined);
+  // échec toléré puis échec bloquant : on montre le second
+  assert.equal(core.findFailedStep([{ id: "x", status: "error" }, casse]), casse);
   assert.equal(core.findFailedStep(undefined), undefined);
 });

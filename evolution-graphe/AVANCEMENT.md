@@ -242,6 +242,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 04.04 | `refus()` dans `nodes/workflow_node.py` : appel circulaire, plus de 3 niveaux (D6), fichier absent ; YAML illisible signalé sans exception. Un brouillon reste sous bac à sable quand un autre workflow l'appelle. 5 tests ajoutés (496 verts). | Claude |
 | 2026-12-22 | 04.05 | L'enfant reçoit le même `threading.Event` : arrêt avant son étape suivante, script en cours interrompu, étapes marquées arrêtées dans l'historique. 2 tests ajoutés (498 verts). | Claude |
 | 2026-12-22 | 04.06 | `schema.check()` contrôle `path` et `inputs` ; `schema.check_file()`, utilisé par `--check` et le serveur MCP, ouvre les sous-workflows. Cartes du portail et refus des étapes humaines par MCP étendus aux sous-workflows. `weather-2.yaml` découpé avec `weather-ville.yaml`. Documentation et `csflow.schema.json` à jour. 9 tests ajoutés (507 verts). | Claude |
+| 2026-12-22 | 04 | Étape terminée : 13/13 dans `lancer_tests.py 04-sous-workflow`, 507/507 dans la suite existante, 37/37 en JavaScript, `engine.py --check` sans erreur sur les 37 workflows. Rendu vérifié dans Chromium. Rapport : [04-sous-workflow/RAPPORT.md](04-sous-workflow/RAPPORT.md). | Claude |
 
 ## Contenu du dossier
 

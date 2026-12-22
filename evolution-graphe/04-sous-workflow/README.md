@@ -1,6 +1,6 @@
 # 04 · Étape workflow : un workflow comme sous-graphe
 
-Référence : **P3** du document « FlowPortal : évolutions vers un moteur de graphe d'orchestration LLM » · Phase 2 · composition · statut : à faire
+Référence : **P3** du document « FlowPortal : évolutions vers un moteur de graphe d'orchestration LLM » · Phase 2 · composition · statut : fait
 
 ## Objectif
 
@@ -47,8 +47,10 @@ python evolution-graphe/lancer_tests.py 04-sous-workflow
 - Chemin du sous-workflow : relatif au dossier du workflow parent (comme `script:` des étapes python).
 - Le portail n'exécute qu'un workflow à la fois : le sous-workflow tourne dans le même fil, pas en parallèle.
 
+Bilan : [RAPPORT.md](RAPPORT.md).
+
 ## Définition de « fini »
 
-- [ ] les 6 sous-étapes sont terminées
-- [ ] la suite existante passe toujours (`py -m unittest discover -s tests -p "test_*.py"`)
-- [ ] un workflow existant découpé en un parent et un sous-workflow (proposition : la lecture des mails Outlook)
+- [x] les 6 sous-étapes sont terminées
+- [x] la suite existante passe toujours (`py -m unittest discover -s tests -p "test_*.py"`)
+- [x] un workflow existant découpé en un parent et un sous-workflow (`weather-2.yaml` avec `weather-ville.yaml` ; la lecture des mails Outlook, proposée au départ, ne pouvait pas être testée ici)

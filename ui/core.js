@@ -332,6 +332,7 @@ function startSubWorkflow(liveRun, stepId, steps) {
         id: prefix + step.id,
         type: step.type,
         label: step.description || step.id,
+        ...(step.icon && { icon: step.icon, kind: step.kind }),
       })),
     },
   };
@@ -345,9 +346,12 @@ function listSubSteps(liveRun, stepId, depth = 1) {
   ]);
 }
 
-/** Étape en échec la plus précise d'un lancement : celle du sous-workflow plutôt que celle qui l'appelle. */
+/**
+ * Étape en échec à montrer : la dernière (les précédentes ont été tolérées par continue_on_error), et celle
+ * du sous-workflow plutôt que celle qui l'appelle.
+ */
 function findFailedStep(steps) {
-  const failed = (steps || []).find((step) => step.status == "error");
+  const failed = (steps || []).filter((step) => step.status == "error").pop();
   return failed && (findFailedStep(failed.children) || failed);
 }
 

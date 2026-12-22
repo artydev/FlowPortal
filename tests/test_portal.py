@@ -486,6 +486,18 @@ class GraphTests(Base):
         # le moteur ne passe pas à une étape sans id : pas d'arête 2 → step_3
         self.assertEqual([(e["from"], e["to"]) for e in g["edges"]], [("step_1", "2"), ("step_3", "2")])
 
+    def test_cycles_et_limites(self):
+        self.assertEqual(self.graph(self.LINEAIRE)["cycles"], [])
+        g = self.graph(self.BOUCLE)
+        self.assertEqual(g["cycles"], [["tester", "corriger"]])
+        self.assertEqual({n["id"]: n["max_visits"] for n in g["nodes"]}, {"tester": None, "corriger": 3, "fin": None})
+
+    def test_deux_boucles_et_etape_qui_boucle_sur_elle_meme(self):
+        g = self.graph("steps:\n  - id: a\n    type: log\n    message: x\n    next_if:\n      - when: true\n"
+                       "        goto: a\n  - id: 2\n    type: log\n    message: x\n  - id: c\n    type: human_approval\n"
+                       "    message: ok ?\n    on_approve: fin\n    on_reject: 2\n  - id: fin\n    type: end\n")
+        self.assertEqual(g["cycles"], [["a"], ["2", "c"]])
+
     def test_cible_inexistante_ignoree(self):
         g = self.graph("steps:\n  - id: a\n    type: log\n    message: x\n    next: nulle_part\n")
         self.assertEqual((len(g["nodes"]), g["edges"]), (1, []))

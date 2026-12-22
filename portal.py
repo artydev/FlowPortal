@@ -461,10 +461,12 @@ class Portal:
             return {"ok": False, "error": str(exc)}
 
     def graph(self, filename) -> dict:
-        """Graphe d'un workflow, pour l'onglet « Graphe » : {"nodes", "edges"}, dans l'ordre du YAML.
+        """Graphe d'un workflow, pour l'onglet « Graphe » : {"nodes", "edges", "cycles"}, dans l'ordre du YAML.
 
-        nœud  : {id, type, label, icon, shape} ; shape = « decision » (validation, next_if), « end » ou « step »
-        arête : {from, to, kind, label} (voir schema.aretes)
+        nœud   : {id, type, label, icon, shape, max_visits} ; shape = « decision » (validation, next_if), « end »
+                 ou « step » ; max_visits = None sans limite
+        arête  : {from, to, kind, label} (voir schema.aretes)
+        cycles : [[id, …]], les boucles du workflow (voir schema.cycles)
 
         Un workflow absent ou illisible lève PortalError. Un workflow qui a des erreurs (cible inexistante…) est
         quand même dessiné, avec ce qui est exploitable : le graphe aide aussi à trouver l'erreur."""
@@ -485,11 +487,13 @@ class Portal:
             shape = "end" if stype == "end" else \
                 "decision" if stype == "human_approval" or s.get("next_if") else "step"
             nodes.setdefault(sid, {"id": sid, "type": stype, "label": str(s.get("description") or sid),
-                                   "icon": step_kind(stype)["icon"], "shape": shape})
+                                   "icon": step_kind(stype)["icon"], "shape": shape,
+                                   "max_visits": s.get("max_visits")})
         edges = [{**e, "from": str(e["from"]), "to": str(e["to"]), "label": clip(e["label"], MAX_EDGE_LABEL)}
                  for e in schema.aretes(steps)
                  if not (e["kind"] == "sequence" and e["to"] in sans_id)]     # le moteur s'arrête avant une étape sans id
-        return {"nodes": list(nodes.values()), "edges": edges}
+        return {"nodes": list(nodes.values()), "edges": edges,
+                "cycles": schema.cycles([{"id": sid} for sid in nodes], edges)}
 
     def check_yaml(self, text: str) -> dict:
         issues = _issues(schema.check(str(text))) + _output_warnings(str(text))

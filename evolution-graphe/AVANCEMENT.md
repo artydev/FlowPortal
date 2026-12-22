@@ -1,0 +1,295 @@
+# Évolution de FlowPortal vers un moteur de graphe d'orchestration : avancement
+
+Suivi de la mise en œuvre des propositions du document « FlowPortal : évolutions vers un moteur de graphe d'orchestration LLM ». Chaque étape a son dossier, chaque sous-étape son sous-dossier avec un README (objectif, travail, critères de fin) et ses tests intermédiaires.
+
+**9 étapes · 51 sous-étapes · 119 tests automatiques.** Les tests sont écrits avant le code : ils échouent tant que la sous-étape n'est pas faite, puis servent de non-régression.
+
+## Utilisation
+
+1. Copier le dossier `evolution-graphe/` à la racine du dépôt FlowPortal (à côté de `engine.py`).
+2. Voir où on en est :
+
+   ```
+   python evolution-graphe/lancer_tests.py
+   ```
+
+3. Travailler sous-étape par sous-étape, dans l'ordre : lire son `README.md`, rendre ses tests verts, lancer la suite existante, cocher la case ci-dessous et ajouter une ligne au journal.
+4. Détail des échecs d'une étape ou d'une sous-étape :
+
+   ```
+   python evolution-graphe/lancer_tests.py -v 01-max-visits
+   python evolution-graphe/lancer_tests.py -v 01-max-visits/02-limite
+   ```
+
+Le lanceur classe chaque sous-étape : **OK** (tests verts), **À FAIRE** (au moins un test échoue), **ERREUR** (un test plante : à regarder en premier), **MANUEL** (vérification à la main, voir son README).
+
+Les tests du faux CSAgent écoutent sur 127.0.0.1 ; `_commun.py` ajoute `127.0.0.1` et `localhost` à `NO_PROXY` pour qu'ils ne passent jamais par le proxy d'entreprise.
+
+## Ordre et dépendances
+
+```mermaid
+flowchart LR
+  E00[00 Socle] --> E01[01 max_visits]
+  E00 --> E02[02 Sortie structurée]
+  E01 --> E03[03 Vue graphe]
+  E00 --> E04[04 Sous-workflow]
+  E00 --> E05[05 Variables d'état]
+  E02 --> E06[06 Étape route]
+  E03 --> E06
+  E01 --> E07[07 Reprise]
+  E05 --> E07
+  E00 --> E08[08 Étape parallel]
+```
+
+| Phase | Étapes | But |
+| --- | --- | --- |
+| 0 | 00 | socle commun, sans changement visible |
+| 1 · boucles fiables | 01, 02, 03 | rendre les boucles avec CSAgent sûres, fiables et visibles |
+| 2 · composition | 04, 05, 06 | réutiliser des workflows, garder un état, router avec le LLM |
+| 3 · robustesse | 07, 08 | reprise des longs lancements, parallélisme |
+
+## Tableau de bord
+
+| # | Étape | Réf. | Phase | Dépend de | Sous-étapes | Tests | Statut |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 00 | [Socle commun](00-socle/README.md) | prérequis | Phase 0 | — | 0/3 | 12 | à faire |
+| 01 | [Limite de passages par étape (max_visits)](01-max-visits/README.md) | P1 | Phase 1 | 00 | 0/5 | 15 | à faire |
+| 02 | [Sortie structurée de l'étape agent (output_schema)](02-sortie-structuree/README.md) | P2 | Phase 1 | 00 | 0/6 | 22 | à faire |
+| 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 0/5 | 12 | à faire |
+| 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 0/6 | 13 | à faire |
+| 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 0/6 | 15 | à faire |
+| 06 | [Étape route : le LLM choisit parmi des branches déclarées](06-etape-route/README.md) | P8 | Phase 2 | 02, 03 | 0/5 | 10 | à faire |
+| 07 | [Sauvegarde et reprise d'un lancement](07-reprise/README.md) | P4 | Phase 3 | 00, 01, 05 | 0/8 | 10 | à faire |
+| 08 | [Étape parallel](08-etape-parallele/README.md) | P5 | Phase 3 | 00 | 0/7 | 10 | à faire |
+
+Statuts : à faire · en cours · fait · reporté.
+
+## État de départ
+
+Résultat de `lancer_tests.py` sur la branche principale le 2026-12-20, avant toute modification :
+
+| Étape | Tests verts | Sous-étapes OK |
+| --- | --- | --- |
+| `00-socle` | 6/12 | 1/3 |
+| `01-max-visits` | 2/15 | 0/5 |
+| `02-sortie-structuree` | 1/22 | 0/6 |
+| `03-vue-graphe` | 1/12 | 0/5 |
+| `04-sous-workflow` | 0/13 | 0/6 |
+| `05-variables-etat` | 0/15 | 0/6 |
+| `06-etape-route` | 0/10 | 0/5 |
+| `07-reprise` | 1/10 | 0/8 |
+| `08-etape-parallele` | 0/10 | 0/7 |
+
+Seuls les tests de non-régression (00.01) et quelques tests qui vérifient une absence (par exemple « sans `output_schema`, l'étape agent est inchangée ») passent déjà : c'est attendu.
+
+Un prototype jetable de 00 et de 01.01 à 01.03 a servi à vérifier que ces tests sont atteignables : ils passent tous avec lui, et les 386 tests existants du dépôt aussi.
+
+## Détail des étapes
+
+### 00 · Socle commun (prérequis)
+
+Préparer le moteur aux évolutions suivantes sans rien changer pour les workflows existants : figer le comportement actuel par des tests de non-régression, permettre aux gabarits `{{…}}` de lire des chemins imbriqués, et faire renvoyer un résultat à `WorkflowEngine.run()`. Ces deux changements servent P2, P3, P5 et P6.
+
+- [ ] [00.01 Tests de non-régression du moteur actuel](00-socle/01-non-regression/README.md) · 4 tests
+- [ ] [00.02 Gabarits sur des chemins imbriqués](00-socle/02-chemins-imbriques/README.md) · 5 tests
+- [ ] [00.03 run() renvoie un résultat](00-socle/03-resultat-run/README.md) · 3 tests
+
+### 01 · Limite de passages par étape (max_visits) (P1)
+
+Borner chaque boucle étape par étape. Aujourd'hui seul `MAX_STEP_RUNS = 500` limite tout le lancement : une boucle « corriger puis tester » avec CSAgent pourrait l'appeler environ 250 fois. On ajoute un compteur de passages exposé dans `ctx`, `max_visits` et une sortie `on_max_visits`.
+
+- [ ] [01.01 Compteur de passages dans ctx](01-max-visits/01-compteur/README.md) · 3 tests
+- [ ] [01.02 Arrêt au-delà de max_visits](01-max-visits/02-limite/README.md) · 2 tests
+- [ ] [01.03 Sortie de secours on_max_visits](01-max-visits/03-redirection/README.md) · 2 tests
+- [ ] [01.04 Validation par schema.py](01-max-visits/04-schema/README.md) · 5 tests
+- [ ] [01.05 Alerte : étape agent dans un cycle sans limite](01-max-visits/05-alerte-cycle-agent/README.md) · 3 tests
+
+### 02 · Sortie structurée de l'étape agent (output_schema) (P2)
+
+Faire renvoyer à l'étape `agent` un JSON vérifié, rangé dans `ctx[id]['data']`, pour router de façon fiable avec `next_if` (`{"var": "analyse.data.urgence"}`) et lire des champs dans les gabarits (`{{analyse.data.categorie}}`). Le code de validation va dans un module autonome `sortie_structuree.py`, réutilisé par l'étape `route` (étape 06).
+
+- [ ] [02.01 Validation d'un JSON contre un schéma](02-sortie-structuree/01-validation/README.md) · 6 tests
+- [ ] [02.02 Extraction du JSON d'une réponse](02-sortie-structuree/02-extraction/README.md) · 5 tests
+- [ ] [02.03 Consigne ajoutée au prompt](02-sortie-structuree/03-consigne/README.md) · 2 tests
+- [ ] [02.04 Intégration dans l'étape agent](02-sortie-structuree/04-integration-agent/README.md) · 4 tests
+- [ ] [02.05 Relance si la réponse n'est pas conforme](02-sortie-structuree/05-relance/README.md) · 2 tests
+- [ ] [02.06 Validation par schema.py](02-sortie-structuree/06-schema/README.md) · 3 tests
+
+### 03 · Vue graphe dans le portail (P7)
+
+Rendre le graphe visible : un onglet **Graphe** dans le panneau d'un workflow, généré à partir du YAML, avec les cycles mis en évidence, l'étape en cours surlignée pendant un lancement et le chemin parcouru dans l'historique. La logique (`Portal.graph`) reste testable sans navigateur, comme le reste de `portal.py`.
+
+- [ ] [03.01 Portal.graph(nom) : nœuds et arêtes](03-vue-graphe/01-api-graphe/README.md) · 5 tests
+- [ ] [03.02 Cycles et limites](03-vue-graphe/02-cycles/README.md) · 3 tests
+- [ ] [03.03 next_if transmis au démarrage](03-vue-graphe/03-evenement-demarrage/README.md) · 1 tests
+- [ ] [03.04 Chemin parcouru enregistré dans l'historique](03-vue-graphe/04-chemin-parcouru/README.md) · 1 tests
+- [ ] [03.05 Onglet Graphe dans ui/portal.html](03-vue-graphe/05-rendu-ui/README.md) · 2 tests + manuel
+
+### 04 · Étape workflow : un workflow comme sous-graphe (P3)
+
+Appeler un autre workflow comme une étape, avec ses propres entrées, pour ne plus recopier les parties communes (lecture de mails, inventaire, rapport). Le sous-workflow partage les rappels du parent (événements, validations, saisies, arrêt, bac à sable) ; sa sortie est le message de son étape `end` et son `ctx` est lisible par `{{appel.steps.<id>.output}}`.
+
+- [ ] [04.01 Nœud workflow : appel et sortie](04-sous-workflow/01-noeud-workflow/README.md) · 2 tests
+- [ ] [04.02 Événements de l'enfant transmis au parent](04-sous-workflow/02-evenements/README.md) · 2 tests
+- [ ] [04.03 Erreur dans l'enfant](04-sous-workflow/03-erreurs-enfant/README.md) · 2 tests
+- [ ] [04.04 Garde-fous : appels circulaires, profondeur, fichier absent](04-sous-workflow/04-garde-fous/README.md) · 3 tests
+- [ ] [04.05 Arrêt propagé à l'enfant](04-sous-workflow/05-annulation/README.md) · 1 tests
+- [ ] [04.06 Validation par schema.py](04-sous-workflow/06-schema/README.md) · 3 tests
+
+### 05 · Variables d'état (state: et set:) (P6)
+
+Donner au workflow un état déclaré qui survit aux passages d'une boucle : des variables typées en tête du fichier, chacune avec sa règle de fusion (`replace`, `append`, `merge`, `add`), mises à jour par `set:` sur n'importe quelle étape. C'est l'équivalent déclaratif des réducteurs de LangGraph. Les variables se lisent avec `{{state.nom}}` et `{"var": "state.nom"}`.
+
+- [ ] [05.01 Déclaration et valeurs initiales](05-variables-etat/01-declaration/README.md) · 1 tests
+- [ ] [05.02 set: avec la règle replace](05-variables-etat/02-set-replace/README.md) · 3 tests
+- [ ] [05.03 Règles append, add et merge](05-variables-etat/03-reducteurs/README.md) · 3 tests
+- [ ] [05.04 Valeurs calculées par JsonLogic](05-variables-etat/04-valeurs-jsonlogic/README.md) · 1 tests
+- [ ] [05.05 Lecture dans les gabarits et le routage](05-variables-etat/05-lecture/README.md) · 2 tests
+- [ ] [05.06 Validation par schema.py](05-variables-etat/06-schema/README.md) · 5 tests
+
+### 06 · Étape route : le LLM choisit parmi des branches déclarées (P8)
+
+Un routeur piloté par le LLM, sans texte libre : l'étape `route` pose une question à CSAgent, qui ne peut répondre que par l'un des `choices` déclarés. Toute réponse hors liste mène à `default`. C'est le motif « routeur » des graphes d'orchestration, en gardant la règle : le LLM ne crée jamais d'arête.
+
+- [ ] [06.01 Le choix du LLM détermine l'étape suivante](06-etape-route/01-choix/README.md) · 2 tests
+- [ ] [06.02 Réponse hors liste : branche par défaut](06-etape-route/02-hors-liste/README.md) · 2 tests
+- [ ] [06.03 Question envoyée au LLM](06-etape-route/03-consigne/README.md) · 1 tests
+- [ ] [06.04 Validation par schema.py](06-etape-route/04-schema/README.md) · 4 tests
+- [ ] [06.05 Arêtes route dans la vue graphe](06-etape-route/05-graphe/README.md) · 1 tests
+
+### 07 · Sauvegarde et reprise d'un lancement (P4)
+
+Ne plus tout relancer après un plantage, une fermeture du portail ou une validation humaine qui attend jusqu'au lendemain. Après chaque étape, le moteur écrit l'état du lancement (`state.json`) ; un lancement « Arrêté » ou en erreur peut repartir de l'étape suivante, à condition que le YAML n'ait pas changé.
+
+- [ ] [07.01 Écriture de state.json](07-reprise/01-ecriture/README.md) · 3 tests
+- [ ] [07.02 Mise à jour après chaque étape](07-reprise/02-apres-chaque-etape/README.md) · 1 tests
+- [ ] [07.03 Reprise depuis l'étape suivante](07-reprise/03-reprise/README.md) · 1 tests
+- [ ] [07.04 Refus si le YAML a changé](07-reprise/04-yaml-modifie/README.md) · 1 tests
+- [ ] [07.05 Masquage des secrets](07-reprise/05-secrets/README.md) · 1 tests
+- [ ] [07.06 Étapes non rejouables](07-reprise/06-non-rejouables/README.md) · 2 tests
+- [ ] [07.07 Bouton Reprendre dans le portail](07-reprise/07-portail/README.md) · manuel
+- [ ] [07.08 Purge des anciennes sauvegardes](07-reprise/08-purge/README.md) · 1 tests
+
+### 08 · Étape parallel (P5)
+
+Exécuter en même temps des appels indépendants (plusieurs requêtes HTTP ou MCP, plusieurs commandes) au lieu de les enchaîner. Chaque branche est une étape d'un seul nœud ; leurs résultats sont rangés sous l'id de l'étape `parallel` (`{{collecte.meteo.output}}`).
+
+- [ ] [08.01 Exécution des branches et résultats](08-etape-parallele/01-execution/README.md) · 1 tests
+- [ ] [08.02 Exécution réellement simultanée](08-etape-parallele/02-simultaneite/README.md) · 1 tests
+- [ ] [08.03 Échec d'une branche](08-etape-parallele/03-erreurs/README.md) · 2 tests
+- [ ] [08.04 Types interdits dans une branche](08-etape-parallele/04-interdits/README.md) · 3 tests
+- [ ] [08.05 Arrêt pendant les branches](08-etape-parallele/05-annulation/README.md) · 1 tests
+- [ ] [08.06 Événements par branche](08-etape-parallele/06-evenements/README.md) · 1 tests
+- [ ] [08.07 Limite de simultanéité (max_workers)](08-etape-parallele/07-max-workers/README.md) · 1 tests
+
+## Définition commune de « fini »
+
+Une sous-étape est faite quand :
+
+- ses tests intermédiaires passent ;
+- la suite existante passe toujours (`py -m unittest discover -s tests -p "test_*.py"`) ;
+- les tests de non-régression `00-socle/01-non-regression` passent toujours ;
+- `python engine.py --check` ne signale rien de nouveau sur les workflows de `workflows/` ;
+- la documentation est à jour quand un mot-clé YAML change (`REFERENCE.md` et `csflow.schema.json` régénérés).
+
+Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « définition de fini » (dans son README) est cochée.
+
+## Décisions à prendre
+
+| # | Question | Étape | Décision | Date |
+| --- | --- | --- | --- | --- |
+| D1 | Principe « le LLM ne choisit que parmi des branches déclarées » adopté comme règle de conception ? | toutes | | |
+| D2 | Étape agent dans un cycle sans `max_visits` : avertissement ou erreur de `--check` ? | 01.05 | | |
+| D3 | Validation JSON maison ou dépendance `jsonschema` (compilation Nuitka) ? | 02.01 | | |
+| D4 | Nombre de relances d'une sortie structurée invalide (proposition : 1) | 02.05 | | |
+| D5 | Rendu de la vue graphe : SVG écrit à la main ou bibliothèque embarquée hors ligne ? | 03.05 | | |
+| D6 | Profondeur maximale des sous-workflows (proposition : 3) | 04.04 | | |
+| D7 | Types d'étapes non rejouables lors d'une reprise | 07.06 | | |
+| D8 | Nombre de sauvegardes gardées (proposition : 50) | 07.08 | | |
+| D9 | L'étape `parallel` est-elle utile pour nos workflows actuels, ou reportée ? | 08 | | |
+
+## Journal d'avancement
+
+| Date | Étape | Ce qui a été fait | Qui |
+| --- | --- | --- | --- |
+| 2026-12-20 | — | Création du dossier de suivi, des README et des tests intermédiaires | |
+
+## Contenu du dossier
+
+```
+evolution-graphe/
+├── AVANCEMENT.md          ce fichier
+├── lancer_tests.py        lanceur et bilan par sous-étape
+├── _commun.py             outils de test (lancer un workflow, faux CSAgent, schema.check)
+├── 00-socle/
+│   ├── README.md
+│   ├── 01-non-regression/
+│   ├── 02-chemins-imbriques/
+│   └── 03-resultat-run/
+├── 01-max-visits/
+│   ├── README.md
+│   ├── 01-compteur/
+│   ├── 02-limite/
+│   ├── 03-redirection/
+│   ├── 04-schema/
+│   └── 05-alerte-cycle-agent/
+├── 02-sortie-structuree/
+│   ├── README.md
+│   ├── 01-validation/
+│   ├── 02-extraction/
+│   ├── 03-consigne/
+│   ├── 04-integration-agent/
+│   ├── 05-relance/
+│   └── 06-schema/
+├── 03-vue-graphe/
+│   ├── README.md
+│   ├── 01-api-graphe/
+│   ├── 02-cycles/
+│   ├── 03-evenement-demarrage/
+│   ├── 04-chemin-parcouru/
+│   └── 05-rendu-ui/
+├── 04-sous-workflow/
+│   ├── README.md
+│   ├── 01-noeud-workflow/
+│   ├── 02-evenements/
+│   ├── 03-erreurs-enfant/
+│   ├── 04-garde-fous/
+│   ├── 05-annulation/
+│   └── 06-schema/
+├── 05-variables-etat/
+│   ├── README.md
+│   ├── 01-declaration/
+│   ├── 02-set-replace/
+│   ├── 03-reducteurs/
+│   ├── 04-valeurs-jsonlogic/
+│   ├── 05-lecture/
+│   └── 06-schema/
+├── 06-etape-route/
+│   ├── README.md
+│   ├── 01-choix/
+│   ├── 02-hors-liste/
+│   ├── 03-consigne/
+│   ├── 04-schema/
+│   └── 05-graphe/
+├── 07-reprise/
+│   ├── README.md
+│   ├── 01-ecriture/
+│   ├── 02-apres-chaque-etape/
+│   ├── 03-reprise/
+│   ├── 04-yaml-modifie/
+│   ├── 05-secrets/
+│   ├── 06-non-rejouables/
+│   ├── 07-portail/
+│   └── 08-purge/
+└── 08-etape-parallele/
+    ├── README.md
+    ├── 01-execution/
+    ├── 02-simultaneite/
+    ├── 03-erreurs/
+    ├── 04-interdits/
+    ├── 05-annulation/
+    ├── 06-evenements/
+    └── 07-max-workers/
+```
+
+Chaque sous-dossier contient un `README.md` et, sauf vérification manuelle, un fichier `test_<étape>_<sous-étape>_<nom>.py`. Certaines étapes ont aussi un dossier `exemples/` avec un workflow YAML qui utilise la nouveauté.

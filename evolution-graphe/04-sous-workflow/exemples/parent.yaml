@@ -1,0 +1,16 @@
+name: inventaire-parc
+description: Lance l'inventaire de chaque machine via un sous-workflow commun.
+inputs:
+  machine: srv-app-01
+steps:
+  - id: inventaire
+    type: workflow
+    path: inventaire.yaml
+    inputs:
+      machine: "{{machine}}"
+  - id: rapport
+    type: file_write
+    path: "tmp/{{machine}}.txt"
+    content: |
+      {{inventaire.output}}
+      Disques : {{inventaire.steps.disques.output}}

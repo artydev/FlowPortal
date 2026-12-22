@@ -347,5 +347,44 @@ class GardeFousTests(Base):
         self.assertFalse(Path(dehors).exists())
 
 
+class ArretTests(Base):
+    """04.05 : arrêt propagé à l'enfant."""
+
+    PARENT = "name: p\nsteps:\n  - id: appel\n    type: workflow\n    path: e.yaml\n    continue_on_error: true\n  - id: fin\n    type: end\n"
+
+    def test_arret_entre_deux_etapes_de_l_enfant(self):
+        """L'arrêt l'emporte sur continue_on_error, et il n'est annoncé qu'une fois."""
+        stop = threading.Event()
+        enfant = "name: e\nsteps:\n  - id: a\n    type: transform\n    expression: \"1\"\n  - id: b\n    type: transform\n    expression: \"2\"\n"
+        self.ecrire({"p.yaml": self.PARENT, "e.yaml": enfant})
+        _, ev, r = self.lancer("p.yaml", cancel=stop,
+                               event_callback=lambda e: stop.set() if e.get("step_id") == "appel/a" else None)
+        self.assertEqual((r["status"], r["step_id"]), ("cancelled", "appel"))
+        self.assertEqual(self.demarrees(ev), ["appel", "appel/a"])
+        self.assertEqual([e["type"] for e in ev if e["type"].endswith("workflow_cancelled")],
+                         ["subworkflow_cancelled", "workflow_cancelled"])
+
+    def test_arret_d_un_script_de_l_enfant(self):
+        """Un script en cours dans l'enfant est interrompu sans attendre sa fin ; l'historique le montre arrêté."""
+        import time
+        from portal import Portal
+        self.ecrire({"p.yaml": self.PARENT,
+                     "e.yaml": "name: e\nsteps:\n  - id: long\n    type: python\n    code: \"import time; time.sleep(30)\"\n"})
+        rec = Portal(self.dossier, self.dossier / "runs.jsonl", base_dir=self.dossier).recorder("p.yaml")
+        stop = threading.Event()
+
+        def suivre(ev):
+            rec.on_event(ev)
+            if ev["type"] == "step_start" and ev["step_id"] == "appel/long":
+                threading.Timer(0.3, stop.set).start()
+        debut = time.time()
+        r = self.lancer("p.yaml", cancel=stop, event_callback=suivre)[2]
+        self.assertLess(time.time() - debut, 10)
+        self.assertEqual(r["status"], "cancelled")
+        enregistre = rec.finish()
+        self.assertEqual((enregistre["status"], enregistre["steps"][0]["status"]), ("cancelled", "cancelled"))
+        self.assertEqual(enregistre["steps"][0]["children"][0]["status"], "cancelled")
+
+
 if __name__ == "__main__":
     unittest.main()

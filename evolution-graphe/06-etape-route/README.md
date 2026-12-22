@@ -1,6 +1,6 @@
 # 06 · Étape route : le LLM choisit parmi des branches déclarées
 
-Référence : **P8** du document « FlowPortal : évolutions vers un moteur de graphe d'orchestration LLM » · Phase 2 · composition · statut : à faire
+Référence : **P8** du document « FlowPortal : évolutions vers un moteur de graphe d'orchestration LLM » · Phase 2 · composition · statut : fait
 
 ## Objectif
 
@@ -42,6 +42,8 @@ python evolution-graphe/lancer_tests.py 06-etape-route
 
 ## Définition de « fini »
 
-- [ ] les 5 sous-étapes sont terminées
-- [ ] la suite existante passe toujours (`py -m unittest discover -s tests -p "test_*.py"`)
-- [ ] un exemple de tri de demandes dans `workflows/`
+- [x] les 5 sous-étapes sont terminées
+- [x] la suite existante passe toujours (`py -m unittest discover -s tests -p "test_*.py"`)
+- [x] un exemple de tri de demandes dans `workflows/`
+
+Bilan : [RAPPORT.md](RAPPORT.md).

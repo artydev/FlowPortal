@@ -58,7 +58,7 @@ flowchart LR
 | 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 5/5 | 12 | fait |
 | 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 6/6 | 13 | fait |
 | 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 6/6 | 15 | fait |
-| 06 | [Étape route : le LLM choisit parmi des branches déclarées](06-etape-route/README.md) | P8 | Phase 2 | 02, 03 | 5/5 | 10 | en cours |
+| 06 | [Étape route : le LLM choisit parmi des branches déclarées](06-etape-route/README.md) | P8 | Phase 2 | 02, 03 | 5/5 | 10 | fait |
 | 07 | [Sauvegarde et reprise d'un lancement](07-reprise/README.md) | P4 | Phase 3 | 00, 01, 05 | 0/8 | 10 | à faire |
 | 08 | [Étape parallel](08-etape-parallele/README.md) | P5 | Phase 3 | 00 | 0/7 | 10 | à faire |
 
@@ -255,6 +255,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 06.03 | Question, choix avec leur description, puis demande de JSON ; CSAgent est prié de seulement choisir, sans traiter la demande. 3 tests ajoutés. | Claude |
 | 2026-12-22 | 06.04 | `schema.check()` contrôle `question`, `choices` et `default` (`_verifier_route`), messages dans `friendly.py`, `csflow.schema.json`, README, REFERENCE et CSFLOW_LLM_GUIDE à jour. `workflows/tri_demandes.yaml` ajouté ; l'exemple du dossier avait une étape `user_input` sans `prompt`, corrigé. 6 tests ajoutés. | Claude |
 | 2026-12-22 | 06.05 | `schema.aretes()` : une arête `route` par choix, libellée par sa description ; forme « décision ». Raison de chaque choix gardée dans l'historique (`routes`) et affichée au survol de la flèche et dans le détail de l'étape. Une `route` dans une boucle sans limite est signalée comme un `agent`. 4 tests Python et 1 test JavaScript ajoutés, rendu vérifié dans Chromium. | Claude |
+| 2026-12-22 | 06 | Étape terminée : 10/10 dans `lancer_tests.py 06-etape-route`, 572/572 dans la suite existante, 38/38 en JavaScript, `engine.py --check` sans erreur sur les 38 workflows. Non essayé avec le vrai CSAgent. Rapport : [06-etape-route/RAPPORT.md](06-etape-route/RAPPORT.md). | Claude |
 
 ## Contenu du dossier
 

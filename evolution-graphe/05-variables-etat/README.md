@@ -1,6 +1,6 @@
 # 05 · Variables d'état (state: et set:)
 
-Référence : **P6** du document « FlowPortal : évolutions vers un moteur de graphe d'orchestration LLM » · Phase 2 · composition · statut : à faire
+Référence : **P6** du document « FlowPortal : évolutions vers un moteur de graphe d'orchestration LLM » · Phase 2 · composition · statut : fait
 
 ## Objectif
 
@@ -15,6 +15,7 @@ avec `{{state.nom}}` et `{"var": "state.nom"}`.
 
 ## Fichiers touchés
 
+- `etat.py` (nouveau : types, conversions, règles de fusion, contrôles)
 - `engine.py` (initialisation de `ctx['state']`, application de `set:`)
 - `schema.py` (`TOP_KEYS`, `COMMON_KEYS`, contrôles)
 - `README.md`, `REFERENCE.md`
@@ -40,8 +41,10 @@ python evolution-graphe/lancer_tests.py 05-variables-etat
 
 - [`exemples/historique_erreurs.yaml`](exemples/historique_erreurs.yaml)
 
+Bilan : [RAPPORT.md](RAPPORT.md).
+
 ## Définition de « fini »
 
-- [ ] les 6 sous-étapes sont terminées
-- [ ] la suite existante passe toujours (`py -m unittest discover -s tests -p "test_*.py"`)
-- [ ] l'exemple de boucle de correction garde l'historique des erreurs (voir `exemples/`)
+- [x] les 6 sous-étapes sont terminées
+- [x] la suite existante passe toujours (`py -m unittest discover -s tests -p "test_*.py"`)
+- [x] l'exemple de boucle de correction garde l'historique des erreurs (voir `exemples/`)

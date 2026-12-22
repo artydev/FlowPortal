@@ -249,6 +249,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 05.04 | `jsonlogic.est_regle()` distingue une règle d'un dictionnaire de données ; la règle est évaluée sur `ctx`, état compris. 6 tests ajoutés. | Claude |
 | 2026-12-22 | 05.05 | Rien à changer dans le moteur (00.02 suffisait) : gabarits, `skip_if`, `transform`, `skip_if_logic` et `next_if` lisent l'état. Section du README avec l'exemple `historique_erreurs.yaml`, exécuté avec un faux agent. 3 tests ajoutés. | Claude |
 | 2026-12-22 | 05.06 | `schema.check()` contrôle le bloc `state:`, les `set:` (variable non déclarée, valeur fixe impossible à convertir) et la lecture de variables non déclarées. Messages dans `friendly.py`, `csflow.schema.json` régénéré, README, REFERENCE et CSFLOW_LLM_GUIDE à jour. 11 tests ajoutés. | Claude |
+| 2026-12-22 | 05 | Étape terminée : 15/15 dans `lancer_tests.py 05-variables-etat`, 544/544 dans la suite existante, 37/37 en JavaScript, `engine.py --check` sans erreur sur les 37 workflows. Rapport : [05-variables-etat/RAPPORT.md](05-variables-etat/RAPPORT.md). | Claude |
 
 ## Contenu du dossier
 

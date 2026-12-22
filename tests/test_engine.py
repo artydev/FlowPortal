@@ -437,6 +437,38 @@ steps:
         self.assertEqual(engine.ctx["sautee"], {"output": "", "status": "skipped", "visits": 1})
         self.assertEqual((engine.ctx["casse"]["status"], engine.ctx["casse"]["visits"]), ("error", 1))
 
+    # ── 01.02 : limite ────────────────────────────────────────────────────────
+    def test_le_passage_de_trop_arrete_en_erreur_sans_executer_l_etape(self):
+        engine, events, r = self._run("""
+name: limite
+steps:
+  - id: a
+    type: transform
+    expression: "'x'"
+    max_visits: 3
+    next: a
+""")
+        self.assertEqual(self._demarrees(events), ["a", "a", "a"])
+        self.assertEqual((r["status"], r["step_id"]), ("error", "a"))
+        self.assertEqual(r["message"], "étape « a » : max_visits (3) atteint")
+        self.assertEqual([e["message"] for e in events if e["type"] == "workflow_error"], [r["message"]])
+        self.assertEqual(engine.ctx["a"]["visits"], 3)          # le passage refusé n'est pas compté
+
+    def test_limite_jamais_atteinte_ne_change_rien(self):
+        _, events, r = self._run("""
+name: limite
+steps:
+  - id: a
+    type: transform
+    expression: "'x'"
+    max_visits: 1
+  - id: fin
+    type: end
+    message: "ok"
+""")
+        self.assertEqual((r["status"], r["message"]), ("done", "ok"))
+        self.assertNotIn("workflow_error", [e["type"] for e in events])
+
 
 if __name__ == "__main__":
     unittest.main()

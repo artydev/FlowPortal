@@ -148,7 +148,7 @@ def eval_expr(expr: str, ctx: dict) -> bool:
 # Keys stripped from step dict before passing params to a node handler.
 _RESERVED = {
     "id", "type", "skip_if", "skip_if_logic", "next_if", "continue_on_error", "description",
-    "next", "on_approve", "on_reject",
+    "next", "on_approve", "on_reject", "max_visits",
 }
 
 
@@ -350,6 +350,14 @@ class WorkflowEngine:
 
             rule()
             print(c(BOLD, f"  [{step_num}/{total}] {sid}") + c(DIM, f"  ({stype})"))
+
+            # ── max_visits : le passage de trop n'exécute pas l'étape ───────
+            limit = step.get("max_visits")
+            if limit is not None and self.visits.get(sid, 0) >= limit:
+                msg = f"étape « {sid} » : max_visits ({limit}) atteint"
+                print(c(RED, f"  ✗  {msg}"))
+                self._emit({"type": "workflow_error", "message": msg})
+                return self._result("error", msg, sid)
 
             # Un passage compte même si l'étape est ensuite sautée par skip_if
             self.visits[sid] = self.visits.get(sid, 0) + 1

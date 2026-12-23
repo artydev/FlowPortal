@@ -27,7 +27,7 @@ jusqu'au lendemain. Après chaque étape, le moteur écrit l'état du lancement 
 | 02 | [Mise à jour après chaque étape](02-apres-chaque-etape/README.md) | 1 | fait |
 | 03 | [Reprise depuis l'étape suivante](03-reprise/README.md) | 1 | fait |
 | 04 | [Refus si le YAML a changé](04-yaml-modifie/README.md) | 1 | fait |
-| 05 | [Masquage des secrets](05-secrets/README.md) | 1 | à faire |
+| 05 | [Masquage des secrets](05-secrets/README.md) | 1 | fait |
 | 06 | [Étapes non rejouables](06-non-rejouables/README.md) | 2 | à faire |
 | 07 | [Bouton Reprendre dans le portail](07-portail/README.md) | manuel | à faire |
 | 08 | [Purge des anciennes sauvegardes](08-purge/README.md) | 1 | à faire |

@@ -59,7 +59,7 @@ flowchart LR
 | 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 6/6 | 13 | fait |
 | 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 6/6 | 15 | fait |
 | 06 | [Étape route : le LLM choisit parmi des branches déclarées](06-etape-route/README.md) | P8 | Phase 2 | 02, 03 | 5/5 | 10 | fait |
-| 07 | [Sauvegarde et reprise d'un lancement](07-reprise/README.md) | P4 | Phase 3 | 00, 01, 05 | 4/8 | 10 | en cours |
+| 07 | [Sauvegarde et reprise d'un lancement](07-reprise/README.md) | P4 | Phase 3 | 00, 01, 05 | 5/8 | 10 | en cours |
 | 08 | [Étape parallel](08-etape-parallele/README.md) | P5 | Phase 3 | 00 | 0/7 | 10 | à faire |
 
 Statuts : à faire · en cours · fait · reporté.
@@ -165,7 +165,7 @@ Ne plus tout relancer après un plantage, une fermeture du portail ou une valida
 - [x] [07.02 Mise à jour après chaque étape](07-reprise/02-apres-chaque-etape/README.md) · 1 tests
 - [x] [07.03 Reprise depuis l'étape suivante](07-reprise/03-reprise/README.md) · 1 tests
 - [x] [07.04 Refus si le YAML a changé](07-reprise/04-yaml-modifie/README.md) · 1 tests
-- [ ] [07.05 Masquage des secrets](07-reprise/05-secrets/README.md) · 1 tests
+- [x] [07.05 Masquage des secrets](07-reprise/05-secrets/README.md) · 1 tests
 - [ ] [07.06 Étapes non rejouables](07-reprise/06-non-rejouables/README.md) · 2 tests
 - [ ] [07.07 Bouton Reprendre dans le portail](07-reprise/07-portail/README.md) · manuel
 - [ ] [07.08 Purge des anciennes sauvegardes](07-reprise/08-purge/README.md) · 1 tests
@@ -260,6 +260,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-23 | 07.02 | Point de reprise écrit au démarrage de chaque étape (`en_cours`) puis avant `step_done`. Une étape en erreur ou interrompue reste à faire. 9 tests ajoutés. | Claude |
 | 2026-12-23 | 07.03 | `resume_from` : le moteur recharge l'état et repart de l'étape suivante, avec le même `run_id` (`workflow_start` porte `resumed: true`). Un verrou du système empêche deux exécutions du même lancement. 11 tests ajoutés, dont un programme tué en pleine étape. | Claude |
 | 2026-12-23 | 07.04 | Reprise refusée si le YAML a changé, avant tout autre contrôle du fichier. 3 tests ajoutés. | Claude |
+| 2026-12-23 | 07.05 | Nouveau module `masquage.py`, commun à l'historique et aux sauvegardes : les valeurs secrètes de `ctx` deviennent `***`. Une entrée secrète saisie n'est pas écrite, et la reprise est alors refusée. 8 tests ajoutés. | Claude |
 
 ## Contenu du dossier
 

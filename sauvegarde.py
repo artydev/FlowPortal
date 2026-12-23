@@ -13,6 +13,8 @@ Avec WorkflowEngine(…, checkpoint_dir=dossier), chaque lancement a son sous-do
     step_num     nombre d'étapes exécutées avant `current_id`
     visits       passages par étape avant `current_id`
     yaml_sha256  empreinte du workflow
+    masques      étapes et variables dont une valeur secrète a été remplacée par *** (voir masquer_ctx)
+    entrees_perdues  entrées secrètes qu'il faudrait ressaisir : la reprise est alors impossible
     fichier, debut   nom du workflow et heure de départ (secondes), pour l'historique
 """
 
@@ -24,6 +26,7 @@ import re
 from pathlib import Path
 
 import etat as _etat
+import masquage
 
 FICHIER, VERROU = "state.json", "verrou"
 _RUN_ID = re.compile(r"[\w-]+")               # un seul nom de dossier : ni « / », ni « .. »
@@ -51,6 +54,25 @@ def ecrire(dossier, run_id: str, contenu: dict) -> None:
     texte = json.dumps(_etat.donnee(contenu), ensure_ascii=False, indent=1)
     tmp.write_text(texte, encoding="utf-8", errors="backslashreplace")
     os.replace(tmp, cible)
+
+
+def masquer_ctx(ctx: dict, entrees: dict) -> dict:
+    """{"ctx", "masques", "entrees_perdues"} : ctx sans valeur secrète, prêt à être écrit.
+
+    entrees : bloc `inputs:` du workflow. Une entrée au nom secret n'est jamais écrite ; si elle a gardé la valeur du
+    YAML, la reprise la relit là, sinon elle est perdue."""
+    secretes = [k for k in entrees if masquage.nom_secret(k) and k in ctx
+                and ctx[k].get("output") not in ("", "None")]              # laissée vide : rien à cacher
+    secrets = masquage.valeurs_secretes(ctx[k].get("output", "") for k in secretes)
+    propre, masques = {}, []
+    for cle, valeur in _etat.donnee(ctx).items():
+        if cle in secretes:
+            continue
+        propre[cle] = masquage.masquer(valeur, secrets)
+        if propre[cle] != valeur:
+            masques.append(cle)
+    return {"ctx": propre, "masques": masques,
+            "entrees_perdues": [k for k in secretes if ctx[k].get("output") != str(entrees[k])]}
 
 
 def lire(dossier, run_id) -> dict | None:
@@ -124,6 +146,9 @@ def charger(dossier, run_id, texte: str) -> dict:
         raise RepriseRefusee("le workflow a été modifié depuis ce lancement : relancez-le")
     if not contenu.get("current_id"):
         raise RepriseRefusee("ce lancement est terminé : il n'y a rien à reprendre")
+    if contenu.get("entrees_perdues"):
+        noms = ", ".join(f"« {nom} »" for nom in contenu["entrees_perdues"])
+        raise RepriseRefusee(f"la valeur saisie pour {noms} est secrète et n'a pas été enregistrée : relancez le workflow")
     return contenu
 
 

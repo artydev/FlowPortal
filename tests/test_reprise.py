@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import engine  # noqa: E402
+import masquage  # noqa: E402
 import sauvegarde  # noqa: E402
 
 SIMPLE = """
@@ -392,6 +394,83 @@ class YamlModifieTests(Base):
             r = engine.WorkflowEngine(str(self.dossier / "wf.yaml"), checkpoint_dir=self.sauvegardes,
                                       resume_from=m.run_id).run()
         self.assertEqual(r["message"], "AB")
+
+
+class SecretsTests(Base):
+    """07.05 : aucune valeur secrète dans state.json."""
+
+    SECRET = 's3cr3t-"xyz"-123'               # guillemets : la valeur est écrite autrement dans le JSON
+    YAML = """
+name: secret
+inputs:
+  api_key: ""
+  sujet: Rapport
+steps:
+  - id: a
+    type: log
+    message: "cle={{env.FP_TEST_API_KEY}}{{api_key}}"
+  - id: b
+    type: log
+    message: "{{a.output}} {{env.FP_TEST_API_KEY}}"
+"""
+
+    def setUp(self):
+        super().setUp()
+        env = mock.patch.dict(os.environ, {"FP_TEST_API_KEY": self.SECRET})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_variable_d_environnement(self):
+        m1, _, _ = self.lancer(self.YAML, **arret_apres("a"))
+        e = self.etat(m1)
+        self.assertEqual(e["ctx"]["a"]["output"], "cle=***")
+        self.assertEqual(e["masques"], ["a"])
+        self.assertEqual(m1.ctx["a"]["output"], "cle=" + self.SECRET)          # l'exécution, elle, garde la valeur
+        m2, ev, _ = self.lancer(self.YAML, resume_from=m1.run_id)
+        self.assertEqual(m2.ctx["b"]["output"], "cle=*** " + self.SECRET)      # {{env.…}} est relu dans l'environnement
+        self.assertIn("(a)", self.messages(ev, "workflow_warning"))
+
+    def test_avertissement_a_chaque_reprise(self):
+        yaml_text = self.YAML + "  - id: c\n    type: log\n    message: x\n"
+        m, _, _ = self.lancer(yaml_text, **arret_apres("a"))
+        self.lancer(yaml_text, resume_from=m.run_id, **arret_apres("b"))
+        _, ev, _ = self.lancer(yaml_text, resume_from=m.run_id)
+        self.assertIn("(a, b)", self.messages(ev, "workflow_warning"))
+
+    def test_pas_d_avertissement_sans_masque(self):
+        m, _, _ = self.lancer(SIMPLE, **arret_apres("a"))
+        _, ev, _ = self.lancer(SIMPLE, resume_from=m.run_id)
+        self.assertEqual(self.messages(ev, "workflow_warning"), "")
+
+    def test_entree_secrete_saisie(self):
+        """ni écrite, ni remplacée par *** en silence : la reprise est refusée"""
+        m, _, _ = self.lancer(self.YAML, inputs={"api_key": "saisie-789", "sujet": "Bilan"}, **arret_apres("a"))
+        texte = (self.sauvegardes / m.run_id / "state.json").read_text(encoding="utf-8")
+        self.assertNotIn("saisie-789", texte)
+        self.assertIn("Bilan", texte)
+        self.assertIn("« api_key »", self.refus(m.run_id, self.YAML))
+
+    def test_entree_secrete_du_yaml(self):
+        """elle a gardé la valeur du fichier : la reprise la relit là"""
+        yaml_text = self.YAML.replace('api_key: ""', "api_key: valeur-du-yaml").replace("{{a.output}}", "{{api_key}}")
+        m, _, _ = self.lancer(yaml_text, **arret_apres("a"))
+        self.assertNotIn("valeur-du-yaml", json.dumps(self.etat(m)))
+        m2, _, _ = self.lancer(yaml_text, resume_from=m.run_id)
+        self.assertEqual(m2.ctx["b"]["output"], "valeur-du-yaml " + self.SECRET)
+
+    def test_masquer_une_donnee(self):
+        secrets = ["12345678", "secret-long"]
+        donnee = {"a": ["x secret-long", 12345678, 3, True, None], "secret-long": 1.5}
+        self.assertEqual(masquage.masquer(donnee, secrets), {"a": ["x ***", "***", 3, True, None], "***": 1.5})
+
+    def test_secret_contenu_dans_un_autre(self):
+        with mock.patch.dict(os.environ, {"A_KEY": "abcdefgh", "B_KEY": "abcdefgh-suite"}):
+            self.assertEqual(masquage.mask("v=abcdefgh-suite"), "v=***")
+
+    def test_dossier_courant_n_est_pas_un_secret(self):
+        """PWD est le dossier courant sous Linux : le masquer casserait les chemins d'un lancement repris"""
+        with mock.patch.dict(os.environ, {"PWD": "/home/moi/flowportal", "DB_PWD": "motdepasse"}):
+            self.assertEqual(masquage.mask("/home/moi/flowportal/x motdepasse"), "/home/moi/flowportal/x ***")
 
 
 if __name__ == "__main__":

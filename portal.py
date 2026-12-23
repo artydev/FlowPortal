@@ -32,10 +32,10 @@ import yaml
 import sandbox
 import schema
 from friendly import CATEGORY_ICONS, explain_failure, friendly_title, step_kind
+from masquage import mask, nom_secret
 from nodes.workflow_node import chemin_enfant
 
 _VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
-_SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD", re.I)
 _FILENAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]*\.ya?ml$")
 _MCP_TYPES = ("mcp_tools", "mcp_call")
 
@@ -116,15 +116,6 @@ def summary_of(description: str, limit: int = 220) -> str:
     if m and m.start() <= limit:
         text = text[:m.start()]
     return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
-
-
-def mask(text: str) -> str:
-    """Remplace par *** la valeur de toute variable d'environnement « secrète » (KEY, TOKEN, SECRET…)."""
-    text = str(text)
-    for key, value in os.environ.items():
-        if len(value) >= 8 and _SECRET_NAME.search(key) and value in text:
-            text = text.replace(value, "***")
-    return text
 
 
 def clip(text: str, limit: int = MAX_OUTPUT) -> str:
@@ -251,7 +242,7 @@ class RunRecorder:
         self._warnings: list = []
         self._record = None
         self._lock = threading.Lock()
-        self._inputs = {k: ("***" if _SECRET_NAME.search(str(k)) else clip(v, 500))
+        self._inputs = {k: ("***" if nom_secret(k) else clip(v, 500))
                         for k, v in (inputs or {}).items()}
 
     def _add_children(self, sid: str, steps: list) -> None:

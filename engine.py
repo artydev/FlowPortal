@@ -226,6 +226,7 @@ class WorkflowEngine:
         self._resume_from = resume_from
         self._debut = time.time()
         self._verrou = None
+        self._masques: set = set()      # résultats relus d'une sauvegarde avec *** à la place d'un secret
 
         # Built-in run identifier — stable for the whole execution, path-safe
         _wf_name = re.sub(r"[^\w\-]", "_", (self.wf.get("name") or "run")).strip("_") or "run"
@@ -289,6 +290,7 @@ class WorkflowEngine:
         """Range le résultat d'une étape dans ctx, avec son nombre de passages (`visits`)."""
         result["visits"] = self.visits[sid]
         self.ctx[sid] = result
+        self._masques.discard(sid)
 
     @property
     def run_id(self) -> str:
@@ -299,11 +301,13 @@ class WorkflowEngine:
         lancement n'est plus sauvegardé, et l'état déjà écrit, devenu faux, est effacé."""
         if self._checkpoint_dir is None:
             return
+        contenu = sauvegarde.masquer_ctx(self.ctx, self.wf.get("inputs") or {})
+        contenu["masques"] = sorted({*contenu["masques"], *self._masques})
         try:
             sauvegarde.ecrire(self._checkpoint_dir, self.run_id, {
                 "current_id": current_id, "en_cours": en_cours, "step_num": step_num, "visits": visits,
                 "yaml_sha256": sauvegarde.empreinte(self._text), "fichier": self.path.name, "debut": self._debut,
-                "ctx": self.ctx})
+                **contenu})
         except OSError as exc:
             sauvegarde.supprimer(self._checkpoint_dir, self.run_id)
             self._checkpoint_dir = None
@@ -329,8 +333,10 @@ class WorkflowEngine:
         except sauvegarde.DejaEnCours:
             raise sauvegarde.RepriseRefusee("ce lancement est encore en cours d'exécution") from None
         repris = sauvegarde.charger(dossier, run_id, self._text)
-        self.ctx = {**repris["ctx"], "run_id": {"output": run_id}}
+        entrees = {k: self.ctx[k] for k in self.wf.get("inputs") or {}}      # une entrée secrète est relue dans le YAML
+        self.ctx = {**entrees, **repris["ctx"], "run_id": {"output": run_id}}
         self.visits = dict(repris["visits"])
+        self._masques = set(repris.get("masques") or ())
         self._debut = repris.get("debut", self._debut)
         return repris
 
@@ -518,6 +524,9 @@ class WorkflowEngine:
         if repris:
             current_id, step_num = repris["current_id"], repris["step_num"]
             print(c(CYN, f"  ↻  Reprise du lancement {self.run_id} à l'étape « {current_id} »\n"))
+            if self._masques:
+                self._avertir(f"valeurs secrètes masquées dans la sauvegarde ({', '.join(sorted(self._masques))}) : une étape "
+                              f"qui les relit reçoit ***. Un secret lu par {{{{env.NOM}}}} n'est pas concerné")
         else:
             self._verrouiller()
 

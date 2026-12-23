@@ -42,6 +42,7 @@ DELAI_AIDE = 15.0               # secondes accordées à `csagent --help`
 _actifs: dict = {}              # nom → Agent lancé par ce FlowPortal
 _verrou = threading.RLock()     # réentrant : fermer() peut interrompre, par un signal, le fil qui le tient déjà
 _ferme = False
+_verrou_aide = threading.Lock()     # trois agents lancés ensemble ne vérifient qu'une fois le même programme
 _sait_lire_seulement: set = set()   # programmes déjà vérifiés, voir exiger_lecture_seule()
 
 
@@ -105,8 +106,13 @@ def exiger_lecture_seule(commande: list) -> None:
         except OSError:
             return partie
     cle = tuple(version(str(partie)) for partie in commande)
-    if cle in _sait_lire_seulement:
-        return
+    with _verrou_aide:
+        if cle not in _sait_lire_seulement:
+            _verifier_lecture_seule(commande)
+            _sait_lire_seulement.add(cle)
+
+
+def _verifier_lecture_seule(commande: list) -> None:
     try:
         vu = subprocess.run([*commande, "--help"], stdin=subprocess.DEVNULL, capture_output=True, timeout=DELAI_AIDE,
                             encoding="utf-8", errors="replace", creationflags=0x08000000 if cw._IS_WINDOWS else 0)
@@ -115,7 +121,6 @@ def exiger_lecture_seule(commande: list) -> None:
     if "--read-only" not in vu.stdout:
         raise AgentIndisponible("CSAgent est trop ancien pour un agent en lecture seule : installez la version 0.9.24 ou une "
                                 f"plus récente.\nProgramme utilisé : {' '.join(map(str, commande))}")
-    _sait_lire_seulement.add(cle)
 
 
 # ── un agent ──────────────────────────────────────────────────────────────────
@@ -181,6 +186,15 @@ class Agent:
 
     def _panne(self, raison: str) -> AgentIndisponible:
         return AgentIndisponible(f"{raison}{cw.log_tail(self.journal)}\nJournal complet : {self.journal}")
+
+    def panne_en_cours(self) -> str | None:
+        """Message si CSAgent s'est arrêté tout seul pendant la question, sinon None. À demander après une réponse en erreur :
+        la connexion se coupe un peu avant la fin du processus, d'où la courte attente."""
+        try:
+            code = self.proc.wait(0.3)
+        except subprocess.TimeoutExpired:
+            return None
+        return str(self._panne(f"CSAgent s'est arrêté pendant la question (code {code})."))
 
     def arreter(self) -> None:
         """Arrête le processus et ses enfants, puis efface ses fichiers. Sans effet la deuxième fois.

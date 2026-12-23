@@ -44,7 +44,7 @@ _PARAMS = {"path": "le fichier", "prompt": "la consigne", "url": "l'adresse", "c
 # Une phrase vide signifie « ne pas montrer » (avertissement sans intérêt pour un non-technicien).
 _RULES = [
     (r"pas d'« id »", ""),
-    (r"branche .* interdit", "une des actions faites en même temps doit devenir une étape à part (question, validation, IA…)."),
+    (r"branche .* interdit", "une des actions faites en même temps doit devenir une étape à part (question, validation, choix par l'IA…)."),
     (r": branche |« branches »|max_workers", "la liste des actions à faire en même temps est à compléter ou à corriger."),
     (r"paramètre obligatoire « ?(\w+) ?» manquant", "il manque {param} pour que cette étape fonctionne."),
     (r"sous-workflow|appel circulaire", "cette étape appelle un autre workflow qui est absent, en erreur, ou qui l'appelle lui-même."),
@@ -87,6 +87,9 @@ def friendly_problem(message: str, title: str = "") -> str | None:
 
 
 # ── échecs d'exécution : une phrase claire à la place du message technique ───────────────────────────────────────────
+# Agent d'une branche parallel (agents_dedies.py) : le CSAgent principal du portail, lui, peut très bien fonctionner.
+_AGENT_DEDIE = re.compile(r"CSAgent (est introuvable|n'a pas pu être (lancé|vérifié)|s'est arrêté (au démarrage|pendant la question)|"
+                          r"ne répond pas après)")
 _AGENT_DOWN = re.compile(r"10061|errno 111|connection refused|cannot reach csagent|expressément refusée|actively refused", re.I)
 
 
@@ -94,6 +97,14 @@ def explain_failure(text) -> dict | None:
     """Reconnaît les échecs courants et rend {kind, message, fixable} ; None si le message est inconnu.
     `fixable` : False quand modifier le workflow ne changerait rien (CSAgent arrêté, saisie annulée…)."""
     raw = str(text or "")
+    if "CSAgent est trop ancien" in raw:
+        return {"kind": "agent_dedie", "fixable": False,
+                "message": "CSAgent est trop ancien pour faire travailler plusieurs agents en même temps : installez la version "
+                           "0.9.24 ou une plus récente."}
+    if _AGENT_DEDIE.search(raw):
+        return {"kind": "agent_dedie", "fixable": False,
+                "message": "Un des agents n'a pas pu démarrer ou s'est arrêté en route. Vérifiez que CSAgent est bien installé, "
+                           "puis réessayez."}
     if _AGENT_DOWN.search(raw):
         return {"kind": "agent_down", "fixable": False,
                 "message": "CSAgent ne répond pas. Vérifiez qu'il est démarré (start_agent), puis réessayez."}

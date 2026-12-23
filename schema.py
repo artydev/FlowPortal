@@ -26,7 +26,7 @@ import etat
 import jsonlogic
 import sortie_structuree
 from nodes import PARAMS, REGISTRY, SUMMARIES
-from nodes.parallel_node import NOMS_RESERVES, TYPES_EXCLUSIFS, TYPES_INTERDITS, etapes_des_branches
+from nodes.parallel_node import MAX_AGENTS, NOMS_RESERVES, TYPES_EXCLUSIFS_SOUS_WORKFLOW, TYPES_INTERDITS, etapes_des_branches
 from nodes.workflow_node import chemin_enfant, refus
 
 # ── mots-clés du fichier ──────────────────────────────────────────────────────
@@ -100,6 +100,8 @@ _JSON_TYPES = {
 
 # Types d'étape qui interrogent CSAgent : coût, boucles à borner, étiquette « CSAgent » du portail
 TYPES_CSAGENT = ("agent", "route")
+# Connexion choisie par FlowPortal dans une branche parallel, qui a son propre CSAgent
+_CLES_CSAGENT = ("csagent_url", "csagent_key")
 
 _VAR_RE = re.compile(r"\{\{(.+?)\}\}")      # même motif que le moteur
 
@@ -343,10 +345,23 @@ def _verifier_parallel(step: dict, types: dict) -> list:
         if stype == "workflow":
             for level, _, msg in _verifier_workflow(branche):
                 add(level, msg)
+        if stype == "agent":
+            for cle in _CLES_CSAGENT:
+                if cle in branche:
+                    add("error", f"« {cle} » n'est pas possible dans une branche : elle a son propre CSAgent, en lecture seule")
+            if "auto_confirm" in branche:
+                add("warn", "« auto_confirm » est sans effet dans une branche : l'agent y est en lecture seule")
+            if "output_schema" in branche:
+                for level, msg in sortie_structuree.verifier_schema(branche["output_schema"]):
+                    add(level, msg)
         for ref in dict.fromkeys(r.strip() for texte in _strings(branche) for r in _VAR_RE.findall(texte)):
             if ref.split(".")[0] == step.get("id") and ref.split(".")[1:2] and ref.split(".")[1] in branches:
                 add("warn", f"« {{{{{ref}}}}} » : une branche ne voit pas le résultat des autres, elles s'exécutent en "
                             f"même temps ; lisez-le dans une étape suivante")
+    agents = sum(b["type"] == "agent" for b in etapes_des_branches(step) if "type" in b)
+    if isinstance(limite, int) and limite > MAX_AGENTS and agents > MAX_AGENTS:
+        out.append(("warn", "max_workers", f"« max_workers: {limite} » : {MAX_AGENTS} agents au plus travaillent en même temps, "
+                                           f"les autres attendent leur tour"))
     return out
 
 
@@ -525,7 +540,8 @@ def check(text: str) -> list:
     if not any(level == "error" for level, _, _ in issues):      # graphe fiable seulement sans erreur
         for boucle in cycles_sans_limite(steps):
             for i, step in enumerate(steps):
-                if step.get("type") in TYPES_CSAGENT and step.get("id") in boucle and "max_visits" not in step:
+                if step.get("id") in boucle and "max_visits" not in step and \
+                        any(s.get("type") in TYPES_CSAGENT for s in (step, *etapes_des_branches(step))):
                     add("warn", pos["steps"][i].get("_start"),
                         f"étape « {step['id']} » ({step['type']}) : dans un cycle sans limite ({', '.join(boucle)}), "
                         f"CSAgent peut être appelé des centaines de fois ; ajoutez « max_visits »")
@@ -559,7 +575,7 @@ def refus_branche(branche: dict, dossier) -> str | None:
     if branche.get("type") != "workflow":
         return None
     for s in etapes_incluses({"steps": [branche]}, dossier):
-        if s.get("type") in TYPES_EXCLUSIFS:
+        if s.get("type") in TYPES_EXCLUSIFS_SOUS_WORKFLOW:
             return (f"{Path(str(branche.get('path'))).name} contient une étape {s['type']} (« {s.get('id')} »), interdite dans "
                     f"une étape parallel ; appelez-le dans une étape à part")
     return None
@@ -733,7 +749,8 @@ def json_schema() -> dict:
         })
         if name not in TYPES_INTERDITS:
             branches.append({**variants[-1], "properties": {k: p for k, p in props.items()
-                                                            if k in params or k in ("type", "description")},
+                                                            if (k in params and k not in _CLES_CSAGENT)
+                                                            or k in ("type", "description")},
                              "required": [k for k in variants[-1]["required"] if k != "id"]})
     for variant in variants:
         if variant["title"] == "parallel":

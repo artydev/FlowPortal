@@ -1,6 +1,6 @@
 # 07 · Sauvegarde et reprise d'un lancement
 
-Référence : **P4** du document « FlowPortal : évolutions vers un moteur de graphe d'orchestration LLM » · Phase 3 · robustesse · statut : à faire
+Référence : **P4** du document « FlowPortal : évolutions vers un moteur de graphe d'orchestration LLM » · Phase 3 · robustesse · statut : fait
 
 ## Objectif
 
@@ -14,10 +14,11 @@ jusqu'au lendemain. Après chaque étape, le moteur écrit l'état du lancement 
 
 ## Fichiers touchés
 
-- `sauvegarde.py` (nouveau : écriture atomique, lecture, masquage, purge)
+- `sauvegarde.py` (nouveau : écriture atomique, lecture, verrou, règles de reprise, purge)
+- `masquage.py` (nouveau : valeurs secrètes, repris de `portal.py`)
 - `engine.py` (`checkpoint_dir`, `resume_from`, `resume_force`)
 - `portal.py`, `app.py` (dossier des sauvegardes à côté de l'exécutable, bouton Reprendre)
-- `ui/portal.html`
+- `ui/portal.html`, `ui/workflow-panel.js`, `ui/run-result.js`, `ui/engine-events.js`, `ui/core.js`
 
 ## Sous-étapes
 
@@ -38,6 +39,8 @@ Lancer tous les tests de l'étape :
 python evolution-graphe/lancer_tests.py 07-reprise
 ```
 
+Bilan : [RAPPORT.md](RAPPORT.md).
+
 ## Points d'attention
 
 - `run_id` est aujourd'hui à la seconde (`nom_AAAA-MM-JJ_HH-MM-SS`) : deux lancements dans la même seconde
@@ -47,7 +50,7 @@ python evolution-graphe/lancer_tests.py 07-reprise
 
 ## Définition de « fini »
 
-- [ ] les 8 sous-étapes sont terminées
-- [ ] la suite existante passe toujours (`py -m unittest discover -s tests -p "test_*.py"`)
-- [ ] décision d'équipe sur les types d'étapes non rejouables notée dans AVANCEMENT.md
-- [ ] le dossier des sauvegardes est ajouté au `.gitignore`
+- [x] les 8 sous-étapes sont terminées
+- [x] la suite existante passe toujours (`py -m unittest discover -s tests -p "test_*.py"`)
+- [x] types d'étapes non rejouables notés dans AVANCEMENT.md (D7, valeur par défaut à confirmer par l'équipe)
+- [x] le dossier des sauvegardes est ajouté au `.gitignore`

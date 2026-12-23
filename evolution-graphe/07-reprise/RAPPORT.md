@@ -66,11 +66,20 @@ Parcours fait dans Chromium, sous Linux : portail **tué** pendant une validatio
    reste sur le poste, et `sauvegardes/` est dans le `.gitignore`.
 4. **Pas de bouton dans le chat ni dans l'interface classique** : leurs lancements se reprennent depuis le portail. La
    ligne de commande et le serveur MCP n'écrivent pas de sauvegarde.
-5. **Non essayés** : Windows (le verrou y utilise `msvcrt`, un autre code que sous Linux), le vrai CSAgent et
-   l'exécutable compilé.
+5. **Non essayés** : le bouton **Reprendre** sous Windows, le vrai CSAgent et l'exécutable compilé.
 
-Pour l'essai sous Windows : lancer la suite de tests, puis fermer le portail pendant une validation, le rouvrir et
+Pour l'essai sous Windows : relancer la suite de tests, puis fermer le portail pendant une validation, le rouvrir et
 cliquer sur **Reprendre**.
+
+## Correctif après l'essai sous Windows (2026-12-23)
+
+La suite lancée sous Windows a donné 1 erreur sur 631 : « Accès refusé » en remplaçant `state.json`. Windows refuse de
+remplacer un fichier ouvert ailleurs. Dans ce test, FlowPortal n'avait plus aucun fichier ouvert : la cause probable est
+un autre programme, comme l'antivirus. En usage réel, le portail qui lit l'état pendant que le moteur l'écrit peut
+produire le même refus ; le lancement continuait alors, mais ne pouvait plus être repris.
+
+L'écriture et l'effacement réessaient maintenant pendant 3 secondes, la lecture pendant une demi-seconde. 4 tests ajoutés,
+dont un qui ouvre vraiment le fichier et ne tourne que sous Windows.
 
 ## Suite
 

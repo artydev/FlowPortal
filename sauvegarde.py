@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 import re
+import time
 from pathlib import Path
 
 import yaml
@@ -32,6 +33,7 @@ import masquage
 import schema
 
 FICHIER, VERROU = "state.json", "verrou"
+DELAI_ECRITURE, DELAI_LECTURE = 3.0, 0.5       # secondes : attente d'un fichier occupé (voir _insister)
 GARDER = 50                                   # sauvegardes gardées par purger() (décision D8)
 # Étapes à effet de bord (décision D7) : interrompues, elles ont pu agir en partie. Les rejouer demande un accord.
 # Un sous-workflow en fait partie s'il contient l'une d'elles (voir non_rejouable).
@@ -51,6 +53,22 @@ def _dossier_run(dossier, run_id) -> Path:
     return Path(dossier) / str(run_id)
 
 
+def _insister(action, delai: float):
+    """Exécute `action`, en réessayant pendant `delai` secondes si le fichier est occupé.
+
+    Windows refuse de remplacer, d'effacer ou de lire un fichier qu'un autre programme tient ouvert (« Accès refusé ») :
+    l'antivirus ou l'indexation juste après une écriture, ou le portail qui lit l'état pendant que le moteur l'écrit."""
+    fin, pause = time.monotonic() + delai, 0.01
+    while True:
+        try:
+            return action()
+        except PermissionError:
+            if time.monotonic() + pause > fin:
+                raise
+        time.sleep(pause)
+        pause = min(pause * 2, 0.2)
+
+
 def ecrire(dossier, run_id: str, contenu: dict) -> None:
     """Écrit state.json d'un seul coup (fichier temporaire puis remplacement) : une coupure pendant l'écriture laisse
     l'état précédent intact."""
@@ -60,7 +78,7 @@ def ecrire(dossier, run_id: str, contenu: dict) -> None:
     # un caractère que UTF-8 ne sait pas écrire (demi-codet isolé) devient \udXXX, que JSON relit tel quel
     texte = json.dumps(_etat.donnee(contenu), ensure_ascii=False, indent=1)
     tmp.write_text(texte, encoding="utf-8", errors="backslashreplace")
-    os.replace(tmp, cible)
+    _insister(lambda: os.replace(tmp, cible), DELAI_ECRITURE)
 
 
 def masquer_ctx(ctx: dict, entrees: dict) -> dict:
@@ -85,7 +103,8 @@ def masquer_ctx(ctx: dict, entrees: dict) -> dict:
 def lire(dossier, run_id) -> dict | None:
     """Contenu de state.json, ou None s'il est absent ou illisible."""
     try:
-        contenu = json.loads((_dossier_run(dossier, run_id) / FICHIER).read_text(encoding="utf-8"))
+        chemin = _dossier_run(dossier, run_id) / FICHIER
+        contenu = json.loads(_insister(lambda: chemin.read_text(encoding="utf-8"), DELAI_LECTURE))
     except (OSError, ValueError):
         return None
     return contenu if isinstance(contenu, dict) else None
@@ -183,7 +202,11 @@ def charger(dossier, run_id, texte: str, dossier_workflow, forcer: bool = False)
 def supprimer(dossier, run_id) -> None:
     """Efface la sauvegarde d'un lancement (sans erreur si elle n'existe pas)."""
     rep = _dossier_run(dossier, run_id)
-    for nom in (FICHIER, FICHIER + ".tmp", VERROU):
+    try:                                          # celui-ci compte : resté là, il ferait refaire des étapes déjà faites
+        _insister((rep / FICHIER).unlink, DELAI_ECRITURE)
+    except OSError:
+        pass
+    for nom in (FICHIER + ".tmp", VERROU):
         try:
             (rep / nom).unlink()
         except OSError:

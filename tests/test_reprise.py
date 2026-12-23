@@ -550,5 +550,52 @@ class PurgeTests(Base):
         self.assertEqual([p.name for p in (self.sauvegardes / "r0").iterdir()], ["notes.txt"])
 
 
+class FichierOccupeTests(Base):
+    """Windows refuse de toucher à un fichier ouvert ailleurs (antivirus, portail qui lit) : on réessaie."""
+
+    @staticmethod
+    def occupe(vrai, refus):
+        """`vrai`, précédé de `refus` échecs « Accès refusé »"""
+        restants = [None] * refus
+
+        def appel(*args, **options):
+            if restants:
+                restants.pop()
+                raise PermissionError(13, "Accès refusé")
+            return vrai(*args, **options)
+        return appel
+
+    def test_ecriture(self):
+        with mock.patch.object(sauvegarde.os, "replace", self.occupe(os.replace, 3)):
+            m, ev, _ = self.lancer(SIMPLE, **arret_apres("a"))
+        self.assertEqual(self.messages(ev, "workflow_warning"), "")
+        self.assertEqual(self.etat(m)["current_id"], "b")
+
+    def test_lecture_et_effacement(self):
+        sauvegarde.ecrire(self.sauvegardes, "r1", {"n": 1})
+        with mock.patch.object(Path, "read_text", self.occupe(Path.read_text, 2)):
+            self.assertEqual(sauvegarde.lire(self.sauvegardes, "r1"), {"n": 1})
+        fichier = self.sauvegardes / "r1" / "state.json"
+        with mock.patch.object(Path, "unlink", self.occupe(Path.unlink, 2)):
+            sauvegarde.supprimer(self.sauvegardes, "r1")
+        self.assertFalse(fichier.exists())
+
+    def test_occupe_trop_longtemps(self):
+        """le workflow va au bout, avec un avertissement"""
+        with mock.patch.object(sauvegarde, "DELAI_ECRITURE", 0.05), \
+                mock.patch.object(sauvegarde.os, "replace", self.occupe(os.replace, 10 ** 4)):
+            _, ev, r = self.lancer(SIMPLE)
+        self.assertEqual(r["status"], "done")
+        self.assertIn("ne pourra pas être repris", self.messages(ev, "workflow_warning"))
+
+    @unittest.skipUnless(os.name == "nt", "verrouillage de fichiers propre à Windows")
+    def test_fichier_vraiment_ouvert(self):
+        sauvegarde.ecrire(self.sauvegardes, "r1", {"n": 1})
+        fichier = open(self.sauvegardes / "r1" / "state.json", encoding="utf-8")
+        threading.Timer(0.5, fichier.close).start()
+        sauvegarde.ecrire(self.sauvegardes, "r1", {"n": 2})
+        self.assertEqual(sauvegarde.lire(self.sauvegardes, "r1"), {"n": 2})
+
+
 if __name__ == "__main__":
     unittest.main()

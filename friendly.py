@@ -15,7 +15,8 @@ STEP_KINDS = {
     "http_delete": ("🗑️", "Supprime à distance"), "human_approval": ("👤", "Vous demande de valider"),
     "user_input": ("✍️", "Vous pose une question"), "mcp_call": ("🔌", "Utilise un outil"),
     "mcp_tools": ("🔌", "Utilise un outil"), "log": ("📄", "Note un message"), "end": ("✅", "Fin"),
-    "transform": ("🔄", "Met en forme"),
+    "transform": ("🔄", "Met en forme"), "workflow": ("🧩", "Lance un autre workflow"),
+    "route": ("🔀", "Choisit la suite (IA)"),
 }
 
 
@@ -36,17 +37,25 @@ def friendly_title(name: str) -> str:
 
 
 _PARAMS = {"path": "le fichier", "prompt": "la consigne", "url": "l'adresse", "content": "le contenu",
-           "command": "la commande", "message": "le message", "code": "le code", "tool": "l'outil", "server": "le serveur"}
+           "command": "la commande", "message": "le message", "code": "le code", "tool": "l'outil", "server": "le serveur",
+           "question": "la question", "choices": "la liste des choix"}
 
 # (motif du message technique, phrase ; {param} est remplacé) — la phrase est préfixée par « titre : ».
 # Une phrase vide signifie « ne pas montrer » (avertissement sans intérêt pour un non-technicien).
 _RULES = [
     (r"pas d'« id »", ""),
     (r"paramètre obligatoire « ?(\w+) ?» manquant", "il manque {param} pour que cette étape fonctionne."),
+    (r"sous-workflow|appel circulaire", "cette étape appelle un autre workflow qui est absent, en erreur, ou qui l'appelle lui-même."),
+    (r"« inputs » doit|l'entrée « .* n'est pas déclarée", "une valeur transmise à l'autre workflow n'est pas reconnue."),
+    (r"variable d'état|set, variable|« set » doit|« state »", "une valeur que le workflow garde en mémoire est mal décrite ou n'existe pas."),
     (r"id en double", "cette étape porte le même nom interne qu'une autre : l'assistant doit en renommer une."),
     (r"« type » manquant|type « .* inconnu", "cette étape utilise une action qui n'existe pas."),
     (r"clé « .* inconnue", "un réglage de cette étape n'est pas reconnu, il sera ignoré."),
     (r"ne désigne aucune étape", "cette étape renvoie vers une étape qui n'existe pas."),
+    (r"« default » absent", "dites quelle étape suivre quand l'IA ne sait pas choisir ; sinon ce sera la première de la liste."),
+    (r"sans effet sur une étape route", "un réglage de cette étape ne sert à rien : c'est l'IA qui choisit la suite."),
+    (r"« choices »", "la liste des choix proposés à l'IA est à compléter ou à corriger."),
+    (r"« question » doit", "écrivez la question à poser à l'IA."),
     (r"output_schema", "le format de réponse attendu de l'IA est mal décrit dans cette étape."),
     (r"cycle sans limite", "cette étape peut se répéter un très grand nombre de fois : fixez un nombre maximal de répétitions."),
     (r"max_visits", "le nombre maximal de répétitions de cette étape est mal réglé."),

@@ -1,6 +1,6 @@
 # 05.01 · Déclaration et valeurs initiales
 
-Étape : [05 · Variables d'état (state: et set:)](../README.md) · statut : à faire
+Étape : [05 · Variables d'état (state: et set:)](../README.md) · statut : fait
 
 ## Objectif
 
@@ -28,4 +28,12 @@ python evolution-graphe/lancer_tests.py 05-variables-etat/01-declaration
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-22)
+
+- Le code est dans un nouveau module, `etat.py`, sans dépendance externe ; `engine.py` l'appelle.
+- `default` est converti dans le type déclaré, et copié : deux lancements ne partagent jamais la même liste.
+- `ctx['state']` n'existe que si le fichier a un bloc `state:`. L'id d'étape `state` n'est refusé que dans ce cas : un
+  workflow existant qui l'utiliserait continue de fonctionner.
+- 4 tests ajoutés (`tests/test_etat.py`, classe `DeclarationTests`).

@@ -38,6 +38,8 @@ const STEP_TYPE_LABELS = {
   log: "Journal",
   end: "Fin",
   transform: "Transformation",
+  workflow: "Sous-workflow",
+  route: "Aiguillage",
 };
 /** Statut d'un lancement → libellé (RUN_STATUS_LABELS). */
 const RUN_STATUS_LABELS = {

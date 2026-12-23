@@ -29,7 +29,9 @@ except ImportError:
     sys.exit(1)
 
 from nodes import REGISTRY
+from nodes.route_node import branche_par_defaut
 import schema
+import etat
 import jsonlogic
 import sandbox
 import safe_expr
@@ -123,6 +125,17 @@ def resolve_all(obj, ctx: dict):
     return obj
 
 
+def resolve_value(obj, ctx: dict):
+    """Comme `resolve_all`, mais un texte fait d'un seul {{gabarit}} garde le type de sa valeur : la liste
+    {{analyse.data.tags}} reste une liste, un code retour reste un nombre (valeurs de `set:`)."""
+    if isinstance(obj, str):
+        seul = _VAR_RE.fullmatch(obj)
+        return _raw_value(seul.group(1).strip(), ctx) if seul and "}}" not in seul.group(1) else resolve(obj, ctx)
+    if isinstance(obj, dict): return {k: resolve_value(v, ctx) for k, v in obj.items()}
+    if isinstance(obj, list): return [resolve_value(item, ctx) for item in obj]
+    return obj
+
+
 def eval_logic(rule, ctx: dict, on_error=None) -> bool:
     """Règle JsonLogic évaluée sur le contexte ({"var": "etape.output"}). Erreur = faux
     (signalée à on_error(exc) si fourni)."""
@@ -148,7 +161,7 @@ def eval_expr(expr: str, ctx: dict) -> bool:
 # Keys stripped from step dict before passing params to a node handler.
 _RESERVED = {
     "id", "type", "skip_if", "skip_if_logic", "next_if", "continue_on_error", "description",
-    "next", "on_approve", "on_reject", "max_visits", "on_max_visits",
+    "next", "on_approve", "on_reject", "max_visits", "on_max_visits", "set",
 }
 
 
@@ -163,7 +176,9 @@ class WorkflowEngine:
                  input_wait=None,
                  inputs: dict | None = None,
                  cancel=None,
-                 sandbox_roots=None):
+                 sandbox_roots=None,
+                 sandbox_for=None,
+                 _parent=None):
         """
         event_callback : callable(event: dict) — UI event bus (optional)
         approval_wait  : callable() -> str — blocks until human approves/rejects;
@@ -177,12 +192,17 @@ class WorkflowEngine:
                          ne peuvent lire ou écrire que dedans
         cancel         : threading.Event — s'il est levé, le workflow s'arrête (avant l'étape suivante, ou tout
                          de suite pour une étape shell / python / agent en cours)
+        sandbox_for    : callable(chemin: Path) -> liste | None — dossiers autorisés d'un sous-workflow, quand celui qui
+                         l'appelle n'est pas restreint : un brouillon reste sous bac à sable même appelé par un autre
+        _parent        : WorkflowEngine — moteur appelant, pour un sous-workflow (voir sous_moteur)
         """
         path = Path(workflow_path)
         if not path.exists():
             print(c(RED, f"\n  Workflow not found: {workflow_path}\n"))
             sys.exit(1)
         self.path = path
+        self._parent = _parent
+        self._prefixe = ""              # « appel/ » pour les étapes du sous-workflow appelé par l'étape « appel »
         self._text = path.read_text(encoding="utf-8")
         self.wf = yaml.safe_load(self._text)
 
@@ -193,6 +213,7 @@ class WorkflowEngine:
         self._input_wait    = input_wait
         self._cancel        = cancel
         self._sandbox_roots = sandbox_roots
+        self._sandbox_for   = sandbox_for
 
         # Built-in run identifier — stable for the whole execution, path-safe
         _wf_name = re.sub(r"[^\w\-]", "_", (self.wf.get("name") or "run")).strip("_") or "run"
@@ -205,6 +226,47 @@ class WorkflowEngine:
                 v = inputs[k]
             self.ctx[k] = {"output": str(v), "value": v}
 
+        # Variables d'état (bloc `state:`), lisibles par {{state.nom}} et {"var": "state.nom"}
+        if self.wf.get("state"):
+            self.ctx["state"] = etat.valeurs_initiales(self.wf["state"])
+
+    @property
+    def pile(self) -> tuple:
+        """Fichiers ouverts, du workflow principal à celui-ci (appels circulaires et profondeur)."""
+        return (*(self._parent.pile if self._parent else ()), self.path.resolve())
+
+    def sous_moteur(self, chemin, inputs: dict, step_id: str) -> "WorkflowEngine":
+        """Moteur d'un sous-workflow appelé par l'étape `step_id` : il partage les rappels de ce moteur."""
+        chemin = Path(chemin)
+        roots = self._sandbox_roots or (self._sandbox_for(chemin) if self._sandbox_for else None)
+        enfant = WorkflowEngine(str(chemin), event_callback=self._relais(step_id, chemin.name),
+                                approval_wait=self._approval_wait, input_wait=self._input_wait, inputs=inputs,
+                                cancel=self._cancel, sandbox_roots=roots, sandbox_for=self._sandbox_for,
+                                _parent=self)
+        enfant._prefixe = f"{self._prefixe}{step_id}/"
+        return enfant
+
+    def _relais(self, step_id: str, fichier: str):
+        """Rappel d'événements d'un sous-workflow : les transmet au parent en les situant sous l'étape `step_id`.
+
+        - step_id devient « appel/salut » et `parent` donne l'étape qui a appelé (« appel ») ;
+        - workflow_start, _done, _error et _cancelled deviennent subworkflow_* avec step_id = « appel » : pour
+          l'interface et l'historique, seul le workflow principal démarre et se termine."""
+        if not self._cb:
+            return None                           # terminal : les étapes de l'enfant écrivent dans la console
+
+        def relayer(ev: dict):
+            kind = ev.get("type")
+            if kind == "workflow_warning":
+                ev = {**ev, "message": f"étape « {step_id} » ({fichier}) : {ev.get('message', '')}"}
+            elif kind in ("workflow_start", "workflow_done", "workflow_error", "workflow_cancelled"):
+                ev = {**ev, "type": "sub" + kind, "step_id": step_id}
+            else:
+                parent = f"{step_id}/{ev['parent']}" if ev.get("parent") else step_id
+                ev = {**ev, "step_id": f"{step_id}/{ev.get('step_id')}", "parent": parent}
+            self._emit(ev)
+        return relayer
+
     # ── event helper ──────────────────────────────────────────────────────────
     def _emit(self, event: dict):
         if self._cb:
@@ -214,6 +276,50 @@ class WorkflowEngine:
         """Range le résultat d'une étape dans ctx, avec son nombre de passages (`visits`)."""
         result["visits"] = self.visits[sid]
         self.ctx[sid] = result
+
+    def _apply_set(self, step: dict) -> str | None:
+        """Applique le bloc `set:` d'une étape terminée. Renvoie la raison de l'échec, sinon None.
+
+        Toutes les valeurs sont calculées sur l'état d'avant l'étape, puis rangées ensemble : l'ordre des lignes de
+        `set:` ne compte pas, et un échec ne laisse aucune variable modifiée."""
+        if not step.get("set"):
+            return None
+        nouveau = dict(self.ctx["state"])
+        for nom, valeur in step["set"].items():
+            try:
+                nouveau[nom] = etat.fusionner(nouveau[nom], self._valeur_set(nom, valeur), self.wf["state"][nom])
+            except ValueError as exc:
+                return f"set, variable « {nom} » : {exc}"
+        self.ctx["state"] = nouveau
+        for nom in step["set"]:
+            print(c(DIM, f"  state.{nom} = {etat.apercu(nouveau[nom])}"))
+        return None
+
+    def _valeur_set(self, nom: str, valeur):
+        """Valeur d'une ligne de `set:` : règle JsonLogic évaluée sur ctx, sinon gabarits résolus."""
+        if not jsonlogic.est_regle(valeur):
+            return resolve_value(valeur, self.ctx)
+        try:
+            resultat = jsonlogic.apply(valeur, self.ctx)
+        except Exception as exc:
+            raise ValueError(f"règle JsonLogic {etat.apercu(valeur)} impossible à évaluer ({exc})") from None
+        # « and », « or » et « var » rendent une valeur quelconque : une variable booléenne en garde le vrai ou le faux.
+        # Un texte est converti plus tard : la sortie "False" d'une étape doit donner faux, pas « texte non vide ».
+        if self.wf["state"][nom]["type"] == "boolean" and not isinstance(resultat, str):
+            return bool(resultat)
+        return resultat
+
+    def _set_echoue(self, step: dict, sid: str, probleme: str, duree: float = 0) -> bool:
+        """Signale un `set:` impossible. True si le workflow continue (continue_on_error, variables inchangées)."""
+        if step.get("continue_on_error"):
+            print(c(YLW, f"  ⚠  {probleme} (variables inchangées)"))
+            self._emit({"type": "workflow_warning", "message": f"étape « {sid} » : {probleme} (variables inchangées)"})
+            return True
+        print(c(RED, f"  ✗  {probleme}"))
+        self.ctx[sid]["status"] = "error"
+        self._emit({"type": "step_error", "step_id": sid, "output": probleme, "duration": duree, "returncode": None})
+        self._abort()
+        return False
 
     # ── graph helpers ─────────────────────────────────────────────────────────
     def _build_index(self, steps: list) -> dict:
@@ -239,6 +345,10 @@ class WorkflowEngine:
             answer = result.get("answer", "rejected")
             return step.get("on_approve") if answer == "approved" \
                    else step.get("on_reject")
+
+        # Étape route : le choix de CSAgent ; sans choix (étape sautée, erreur tolérée), la branche par défaut
+        if stype == "route":
+            return result.get("choix") or branche_par_defaut(step)
 
         # Conditional routing (JsonLogic) : première branche vraie ; sans « when » = branche par défaut.
         # Aucune branche ne convient -> on retombe sur next / l'ordre de la liste.
@@ -271,11 +381,12 @@ class WorkflowEngine:
         try:
             return self._run()
         finally:
-            try:                                  # ferme les serveurs MCP ouverts par ce workflow
-                import mcp_client
-                mcp_client.close_all()
-            except Exception:
-                pass
+            if self._parent is None:              # un sous-workflow laisse ouverts les serveurs MCP de son parent
+                try:                              # ferme les serveurs MCP ouverts par ce workflow
+                    import mcp_client
+                    mcp_client.close_all()
+                except Exception:
+                    pass
 
     def _result(self, status: str, message: str = "", step_id: str | None = None) -> dict:
         return {"status": status, "message": message, "step_id": step_id, "ctx": self.ctx}
@@ -295,6 +406,8 @@ class WorkflowEngine:
                          "description": s.get("description", ""),
                          "next": s.get("next"),
                          "next_if": s.get("next_if"),
+                         "choices": s.get("choices"),
+                         "default": s.get("default"),
                          "on_approve": s.get("on_approve"),
                          "on_reject": s.get("on_reject")}
                         for i, s in enumerate(steps)
@@ -393,6 +506,9 @@ class WorkflowEngine:
                 if msg:
                     print(c(GRN, f"  {msg}"))
                 self._store(sid, {"output": msg, "status": "ok"})
+                probleme = self._apply_set(step)
+                if probleme and not self._set_echoue(step, sid, probleme):
+                    return self._result("error", probleme, sid)
                 self._emit({"type": "step_done", "step_id": sid, "output": msg})
                 rule()
                 print(c(BOLD, c(GRN, "\n  ✅  Workflow complete.\n")))
@@ -417,7 +533,9 @@ class WorkflowEngine:
                 params["_wait_input"] = self._input_wait
             if self._cancel is not None:
                 params["_cancel"] = self._cancel
-            params["_step_id"] = sid
+            params["_step_id"] = f"{self._prefixe}{sid}"
+            if stype == "workflow":
+                params["_engine"], params["_step_id"] = self, sid
 
             handler = REGISTRY.get(stype)
             if handler is None:
@@ -441,6 +559,12 @@ class WorkflowEngine:
             if self._stopped():                  # arrêt demandé pendant l'étape
                 return self._cancelled(sid)
 
+            # ── set : variables d'état, sauf si l'étape a échoué et arrête le workflow ──
+            if result.get("status") != "error" or step.get("continue_on_error"):
+                probleme = self._apply_set(step)
+                if probleme and not self._set_echoue(step, sid, probleme, dur):
+                    return self._result("error", probleme, sid)
+
             # ── print & emit outcome ───────────────────────────────────────
             if result.get("status") == "error":
                 raw  = str(result.get("output", "error"))
@@ -457,8 +581,11 @@ class WorkflowEngine:
                 if len(raw) > 120:
                     prev += "…"
                 print(c(GRN, f"  ✓  {prev}"))
-                self._emit({"type": "step_done", "step_id": sid, "output": raw,
-                            "duration": dur, "returncode": result.get("returncode")})
+                fin = {"type": "step_done", "step_id": sid, "output": raw,
+                       "duration": dur, "returncode": result.get("returncode")}
+                if stype == "route":
+                    fin["raison"] = result["raison"]
+                self._emit(fin)
 
             current_id = self._next_id(step, result)
 
@@ -507,7 +634,7 @@ if __name__ == "__main__":
             sys.exit(1)
         failed = False
         for f in files:
-            issues = schema.check(Path(f).read_text(encoding="utf-8"))
+            issues = schema.check_file(f)
             name = Path(f).name
             if not issues:
                 print(c(GRN, f"  ✓ {name}  aucun problème"))

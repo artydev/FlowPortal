@@ -559,8 +559,52 @@ test("vue graphe : findPathEdges suit les liens directs et les étapes sautées"
   assert.deepEqual(core.findPathEdges(graph, [], []), []);
 });
 
+test("vue graphe : raisons des choix d'une étape route", () => {
+  const once = deepFreeze({ id: "r", routes: [{ choix: "doc", raison: "une procédure" }] });
+  assert.deepEqual(core.describeRouteReasons(once), ["Raison du choix : une procédure"]);
+  assert.deepEqual(core.describeRouteReasons(once, "doc"), ["Raison du choix : une procédure"]);
+  assert.deepEqual(core.describeRouteReasons(once, "code"), []);
+  const loop = deepFreeze({ routes: [{ choix: "a", raison: "x" }, { choix: "b", raison: "" }, { choix: "a", raison: "y" }] });
+  assert.deepEqual(core.describeRouteReasons(loop, "a"), ["Choix 1 : x", "Choix 3 : y"]);
+  assert.equal(core.describeRouteReasons(loop)[1], "Choix 2 (b) : non précisée");
+  assert.deepEqual(core.describeRouteReasons({}), []);
+  assert.deepEqual(core.describeRouteReasons(undefined, "a"), []);
+});
+
 test("vue graphe : describeLoops", () => {
   const nodes = [{ id: "a", max_visits: null }, { id: "b", max_visits: 3 }];
   assert.deepEqual(core.describeLoops({ nodes, cycles: [["a", "b"]] }), ["Boucle : a, b (max 3 sur b)."]);
   assert.deepEqual(core.describeLoops({ nodes, cycles: [["a"]] }), ["Boucle : a (aucun max_visits)."]);
+});
+
+test("sous-workflow : étapes rangées sous l'étape qui appelle", () => {
+  let run = deepFreeze(core.createLiveRun("p.yaml"));
+  const apply = (event) => (run = deepFreeze(core.reduceLiveRunEvent(run, event)));
+  apply({ type: "step_start", step_id: "a" });
+  apply({ type: "subworkflow_start", step_id: "a", steps: [{ id: "b", type: "workflow", description: "Milieu" }] });
+  apply({ type: "step_start", step_id: "a/b", parent: "a" });
+  apply({ type: "subworkflow_start", step_id: "a/b", parent: "a", steps: [{ id: "ok", type: "human_approval" }] });
+  apply({ type: "step_start", step_id: "a/b/ok", parent: "a/b" });
+  assert.deepEqual(core.listSubSteps(run, "a"), [
+    { id: "a/b", type: "workflow", label: "Milieu", depth: 1 },
+    { id: "a/b/ok", type: "human_approval", label: "ok", depth: 2 },
+  ]);
+  // la porte s'ouvre sur l'étape de l'enfant, pas sur celles qui l'appellent
+  apply({ type: "human_approval_required", step_id: "a/b/ok", message: "?" });
+  assert.deepEqual(run.stepStates, { a: "run", "a/b": "run", "a/b/ok": "wait" });
+  // un nouveau passage repart de zéro
+  apply({ type: "subworkflow_start", step_id: "a", steps: [{ id: "b", type: "workflow" }] });
+  assert.deepEqual(run.stepStates, { a: "run" });
+  assert.equal(core.listSubSteps(run, "a").length, 1);
+  assert.deepEqual(core.listSubSteps(core.createLiveRun("x.yaml"), "a"), []);
+});
+
+test("findFailedStep descend jusqu'à l'étape du sous-workflow", () => {
+  const casse = { id: "a/b", status: "error" };
+  assert.equal(core.findFailedStep([{ id: "a", status: "error", children: [{ id: "a/x", status: "ok" }, casse] }]), casse);
+  // échec toléré dans l'enfant : l'étape appelante a réussi, il n'y a pas d'échec à montrer
+  assert.equal(core.findFailedStep([{ id: "a", status: "ok", children: [casse] }]), undefined);
+  // échec toléré puis échec bloquant : on montre le second
+  assert.equal(core.findFailedStep([{ id: "x", status: "error" }, casse]), casse);
+  assert.equal(core.findFailedStep(undefined), undefined);
 });

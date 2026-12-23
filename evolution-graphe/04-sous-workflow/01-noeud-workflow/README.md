@@ -1,6 +1,6 @@
 # 04.01 · Nœud workflow : appel et sortie
 
-Étape : [04 · Étape workflow : un workflow comme sous-graphe](../README.md) · statut : à faire
+Étape : [04 · Étape workflow : un workflow comme sous-graphe](../README.md) · statut : fait
 
 ## Objectif
 
@@ -30,4 +30,15 @@ python evolution-graphe/lancer_tests.py 04-sous-workflow/01-noeud-workflow
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-22)
+
+- Le moteur passe au nœud un seul paramètre interne, `_engine` (le moteur parent), au lieu de `_base_dir`. Le nœud lui
+  demande un moteur enfant avec `WorkflowEngine.sous_moteur()`, qui partage validations, saisies, arrêt et bac à sable.
+- `path` part du dossier du fichier qui appelle, à chaque niveau. Les autres chemins de l'enfant (`file_write`…) restent
+  relatifs au dossier de travail, comme avant.
+- L'enfant a son propre `ctx` : il ne voit que ses `inputs`, et ses ids peuvent être les mêmes que ceux du parent.
+- Les serveurs MCP ouverts ne sont fermés qu'à la fin du workflow principal : sinon le premier sous-workflow coupait
+  ceux de son parent.
+- 6 tests ajoutés dans `tests/test_sous_workflow.py`.

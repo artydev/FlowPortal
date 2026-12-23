@@ -1,6 +1,6 @@
 # 05.05 · Lecture dans les gabarits et le routage
 
-Étape : [05 · Variables d'état (state: et set:)](../README.md) · statut : à faire
+Étape : [05 · Variables d'état (state: et set:)](../README.md) · statut : fait
 
 ## Objectif
 
@@ -28,5 +28,14 @@ python evolution-graphe/lancer_tests.py 05-variables-etat/05-lecture
 
 ## Fini quand
 
-- [ ] tests verts
-- [ ] README mis à jour
+- [x] tests verts
+- [x] README mis à jour
+
+## Réalisation (2026-12-22)
+
+- Aucun code nouveau : grâce à 00.02, `state` se lit comme le résultat d'une étape, y compris dans `skip_if` et
+  `transform`, où une liste reste une liste (`len({{state.notes}})`).
+- README : section « `state` et `set` », avec l'exemple `exemples/historique_erreurs.yaml`.
+- Cet exemple est exécuté par les tests avec un faux agent : au deuxième passage, l'agent reçoit les deux erreurs
+  successives ; après un abandon, l'historique complet reste dans l'état.
+- 3 tests ajoutés (classes `LectureTests` et `ExempleHistoriqueTests`).

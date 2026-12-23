@@ -57,7 +57,7 @@ def line_diff(old: str, new: str, context: int = 2) -> list:
 
 
 # ── Vue structurée d'un workflow (pour l'interface) ───────────────────────────
-_FLOW_KEYS = ("next", "on_approve", "on_reject")      # clés qui rendent le déroulement non linéaire
+_FLOW_KEYS = ("next", "on_approve", "on_reject", "choices")      # clés qui rendent le déroulement non linéaire
 
 
 def _load(text: str):

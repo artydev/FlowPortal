@@ -1,6 +1,6 @@
 # 04.04 · Garde-fous : appels circulaires, profondeur, fichier absent
 
-Étape : [04 · Étape workflow : un workflow comme sous-graphe](../README.md) · statut : à faire
+Étape : [04 · Étape workflow : un workflow comme sous-graphe](../README.md) · statut : fait
 
 ## Objectif
 
@@ -31,4 +31,14 @@ python evolution-graphe/lancer_tests.py 04-sous-workflow/04-garde-fous
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-22)
+
+- La pile des fichiers ouverts est la propriété `WorkflowEngine.pile`, déduite du moteur parent (au lieu d'un paramètre
+  `_pile`). `refus()` la compare au fichier demandé avant de l'ouvrir ; `--check` (06) utilise la même fonction.
+- `MAX_PROFONDEUR = 3` : trois niveaux sous le workflow principal (décision D6, valeur proposée).
+- Un sous-workflow au YAML illisible met aussi l'étape en erreur, sans interrompre le moteur.
+- Ajout non prévu : un brouillon écrit depuis le chat n'écrit que dans `output/` et `documents/`. Appelé par un workflow
+  sans restriction, il y échappait ; `sandbox_for` lui rend son bac à sable.
+- 5 tests ajoutés.

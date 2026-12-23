@@ -68,6 +68,13 @@ _OPS = {
     "count": lambda *a: sum(1 for x in a if _truthy(x)),
 }
 
+OPERATEURS = frozenset(_OPS) | {"var", "and", "or", "if"}       # ces quatre-là sont traités dans apply()
+
+
+def est_regle(valeur) -> bool:
+    """Vrai pour une règle (dictionnaire dont la seule clé est un opérateur), faux pour un dictionnaire de données."""
+    return isinstance(valeur, dict) and len(valeur) == 1 and next(iter(valeur)) in OPERATEURS
+
 
 def apply(rule, data=None):
     """Évalue `rule` (dict JsonLogic) sur `data`. Une valeur non-dict est renvoyée telle quelle."""
@@ -111,6 +118,21 @@ def apply(rule, data=None):
     if op not in _OPS:
         raise ValueError(f"opérateur JsonLogic inconnu : {op}")
     return _OPS[op](*args)
+
+
+def variables(rule) -> list:
+    """Chemins lus par une règle, sans l'évaluer : {"==": [{"var": "a.output"}, 1]} → ["a.output"]."""
+    if isinstance(rule, (list, tuple)):
+        return [chemin for r in rule for chemin in variables(r)]
+    if not isinstance(rule, dict):
+        return []
+    out = []
+    for op, values in rule.items():
+        premier = values[0] if isinstance(values, (list, tuple)) and values else values
+        if op == "var" and isinstance(premier, str):
+            out.append(premier)
+        out += variables(values)
+    return out
 
 
 # ── lecture d'une règle par un humain (libellés de la vue graphe) ─────────────

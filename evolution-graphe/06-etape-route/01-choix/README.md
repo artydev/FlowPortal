@@ -1,6 +1,6 @@
 # 06.01 · Le choix du LLM détermine l'étape suivante
 
-Étape : [06 · Étape route : le LLM choisit parmi des branches déclarées](../README.md) · statut : à faire
+Étape : [06 · Étape route : le LLM choisit parmi des branches déclarées](../README.md) · statut : fait
 
 ## Objectif
 
@@ -29,4 +29,14 @@ python evolution-graphe/lancer_tests.py 06-etape-route/01-choix
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-22)
+
+- `nodes/route_node.py` pose la question avec le schéma `{choix: {enum: [ids]}, raison}`. L'échange (consigne JSON,
+  contrôle, relance) a été sorti de l'étape `agent` dans `agent_node.demander_json()`, commun aux deux étapes ;
+  l'étape `agent` se comporte comme avant.
+- `raison` n'est pas obligatoire dans la réponse : un bon choix sans raison est accepté, sans relance.
+- Étape sautée par `skip_if`, ou erreur tolérée par `continue_on_error` : la branche par défaut est suivie.
+- Une erreur de CSAgent (injoignable, quota) reste une erreur : elle arrête le workflow, elle ne mène pas à `default`.
+- 8 tests ajoutés (`tests/test_route.py`, classe `ChoixTests`).

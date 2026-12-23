@@ -334,6 +334,8 @@ réécrire du code — tout en renvoyant au terminal chaque réflexion et chaque
 | `agent` | Étape de raisonnement confiée à CSAgent | `prompt`, `csagent_url`, `csagent_key`, `timeout`, `auto_confirm`, `output_schema` |
 | `transform` | Expression Python | `expression` |
 | `human_approval` | Pause jusqu'à l'accord ou au refus d'un humain | `message` (avec `on_approve` / `on_reject`) |
+| `workflow` | Exécuter un autre workflow comme une étape | `path`, `inputs` |
+| `route` | Faire choisir l'étape suivante par CSAgent, parmi des branches déclarées | `question`, `choices`, `default` |
 | `log` | Afficher un message | `message`, `level` |
 | `end` | Terminer le workflow | `message` |
 
@@ -388,6 +390,8 @@ Chaque nœud renvoie au moins `output` et `status`. Champs propres à chaque nœ
 | `file_write` | `path` |
 | `agent` | `thoughts` ; `data` (objet JSON vérifié) avec `output_schema` |
 | `transform` | `value` (valeur Python brute) |
+| `workflow` | `steps` (résultats des étapes du sous-workflow) |
+| `route` | `choix` (l'étape choisie, comme `output`), `raison`, `thoughts` |
 
 Un gabarit peut descendre dans un champ qui contient un dictionnaire ou une liste : on enchaîne les clés et les
 index de liste (à partir de 0) avec des points, comme `{"var": "…"}` dans `next_if`.
@@ -436,6 +440,55 @@ Pour router sur la réponse d'une étape `agent`, ou en réutiliser des champs, 
 
 Exemple complet : `workflows/demo_classement.yaml`.
 
+### `workflow` : un workflow comme étape
+
+Pour ne pas recopier des étapes communes, placez-les dans leur propre fichier et appelez-le :
+```yaml
+- id: paris
+  type: workflow
+  path: weather-ville.yaml                      # relatif au dossier de ce fichier
+  inputs: {ville: paris, latitude: "48.8566", longitude: "2.3522"}
+- id: suite
+  type: log
+  message: "{{paris.output}} : {{paris.steps.recuperer.status_code}}"
+```
+
+- `inputs` remplace les valeurs du bloc `inputs` du sous-workflow. Il ne voit rien d'autre du parent.
+- `output` est le message de son étape `end` (vide sans étape `end`) ; `steps.<id>` donne le résultat de chacune de
+  ses étapes.
+- Une erreur du sous-workflow met l'étape en erreur (`continue_on_error` s'applique). **Arrêter** l'arrête aussi.
+- Seul `path` part du dossier du fichier appelant. Les chemins de `file_read`, `file_write`… restent relatifs au
+  dossier de travail, dans le sous-workflow comme ailleurs.
+- `{{run_id}}` est propre à chaque workflow : pour écrire dans le même dossier que le parent, passez-le dans `inputs`.
+- `path` ne peut pas contenir de `{{variable}}`. Un appel circulaire, un fichier absent ou plus de 3 niveaux sont refusés ;
+  `--check` les signale avant l'exécution.
+
+Exemple complet : `workflows/weather-2.yaml`, qui appelle dix fois `workflows/weather-ville.yaml`.
+
+### `route` : CSAgent choisit la suite
+
+CSAgent répond à une question par l'une des branches déclarées, et le workflow y va :
+```yaml
+- id: aiguillage
+  type: route
+  question: "Quel traitement pour cette demande ? {{demande}}"
+  choices:                                      # id d'étape : quand la choisir
+    recherche_doc: "question sur la documentation ou une procédure"
+    humain: "demande ambiguë ou sensible"
+  default: humain
+```
+
+- CSAgent ne peut répondre que par l'un des `choices` : il ne crée ni étape, ni lien. La description aide au choix.
+- Une réponse hors liste est redemandée **une fois**. Au second échec, le workflow va à `default` avec un avertissement,
+  sans s'arrêter. Sans `default`, c'est le premier choix.
+- CSAgent injoignable reste une erreur : le workflow s'arrête, ou va à `default` avec `continue_on_error`.
+- `{{aiguillage.raison}}` donne la raison du choix. Elle s'affiche aussi au survol de la flèche suivie, dans le graphe
+  d'un lancement passé.
+- `next` et `next_if` sont sans effet sur cette étape. Pour router sur une valeur calculée (urgence, montant…),
+  préférez `output_schema` et `next_if` : la règle est alors écrite dans le workflow.
+
+Exemple complet : `workflows/tri_demandes.yaml`.
+
 ### `skip_if`
 
 Toute étape peut être ignorée selon une condition :
@@ -471,6 +524,53 @@ Une boucle (un `next` ou un `next_if` qui revient en arrière) se borne étape p
 - `--check` avertit quand une étape `agent` est dans une boucle que rien ne limite.
 - Sans `max_visits`, le seul garde-fou reste la limite globale de 500 étapes par lancement.
 
+### `state` et `set` : des variables qui survivent aux boucles
+
+Le résultat d'une étape est remplacé à chaque passage. Pour garder une valeur d'un passage à l'autre, déclarez une
+variable en tête du fichier et mettez-la à jour avec `set` sur n'importe quelle étape :
+```yaml
+state:
+  erreurs: {type: list, reduce: append}        # chaque passage ajoute un élément
+  corrige: {type: boolean, default: false}
+steps:
+  - id: executer
+    type: python
+    script: tmp/broken.py
+    continue_on_error: true
+    set:
+      erreurs: "{{executer.output}}"
+      corrige: {"==": [{"var": "executer.returncode"}, 0]}
+    next_if:
+      - when: {"var": "state.corrige"}
+        goto: fin
+      - goto: corriger
+  - id: corriger
+    type: agent
+    max_visits: 3
+    prompt: "Erreurs successives : {{state.erreurs}}. Corrige tous les bogues."
+    next: executer
+```
+
+| `type` | Valeur de départ sans `default` | Règles de fusion (`reduce`) |
+|---|---|---|
+| `string` | `""` | `replace` |
+| `integer`, `number` | `0` | `replace`, `add` (additionne) |
+| `boolean` | `false` | `replace` |
+| `list` | `[]` | `replace`, `append` (ajoute **un** élément) |
+| `dict` | `{}` | `replace`, `merge` (fusionne les clés du premier niveau) |
+
+- Sans `reduce`, la règle est `replace`. Une valeur de `set` est un texte avec des `{{gabarits}}`, une valeur YAML, ou une
+  règle JsonLogic (dictionnaire dont la seule clé est un opérateur, comme `==`, `+`, `max` ou `count`).
+- Lecture : `{{state.erreurs}}` (une liste est rendue en JSON), `{{state.erreurs.0}}`, `{"var": "state.corrige"}`.
+- `set` s'applique après l'étape, avec les valeurs d'avant l'étape. Une étape ignorée ne l'applique pas, une étape en
+  erreur seulement avec `continue_on_error`.
+- La valeur est convertie dans le type déclaré (`"3"` devient `3`). Si c'est impossible, l'étape est en erreur ; avec
+  `continue_on_error`, le workflow continue avec un avertissement et les variables ne changent pas.
+- L'état est propre à chaque workflow. Un parent lit celui d'un sous-workflow avec `{{appel.steps.state.nom}}`.
+- Dans un workflow qui a un bloc `state`, aucune étape ni entrée ne peut s'appeler `state`.
+
+Exemple complet : `evolution-graphe/05-variables-etat/exemples/historique_erreurs.yaml`.
+
 ---
 
 ## Fichiers
@@ -481,6 +581,7 @@ workflow/
 ├── engine.py                ← exécuteur de workflows (--check, --nodes, --schema)
 ├── mcp_server.py            ← serveur MCP (stdio) : CSAgent lance et suit les workflows
 ├── sortie_structuree.py     ← réponse JSON vérifiée d'un agent (output_schema)
+├── etat.py                  ← variables d'état (state, set) : types, conversions, règles de fusion
 ├── schema.py                ← vocabulaire du YAML : validation, aide, schéma JSON
 ├── csflow.schema.json       ← schéma pour l'autocomplétion VS Code (généré)
 ├── REFERENCE.md             ← liste des types et paramètres (générée)
@@ -501,11 +602,14 @@ workflow/
 │   ├── http_node.py
 │   ├── agent_node.py        ← intégration CSAgent (flux SSE)
 │   ├── log_node.py
-│   └── transform_node.py
+│   ├── transform_node.py
+│   ├── workflow_node.py     ← sous-workflows (étape workflow)
+│   └── route_node.py        ← choix de la suite par CSAgent (étape route)
 ├── workflows/
 │   ├── copil_projet.yaml    ← DÉMO CHEF DE PROJET : préparation d'un COPIL (en français)
 │   ├── demo_autofix.yaml    ← corrige un script cassé
 │   ├── demo_classement.yaml ← classe un ticket (output_schema) puis route sur l'urgence
+│   ├── tri_demandes.yaml    ← aiguille une demande (route) : code, procédure ou humain
 │   ├── demo_report.yaml     ← analyse un CSV → rapport markdown
 │   ├── demo_code_review.yaml← inspection + validation humaine + correction
 │   └── dev_fix_tests.yaml   ← tests → CSAgent corrige → re-test → validation → commit

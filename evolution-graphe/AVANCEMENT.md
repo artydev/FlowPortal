@@ -56,9 +56,9 @@ flowchart LR
 | 01 | [Limite de passages par étape (max_visits)](01-max-visits/README.md) | P1 | Phase 1 | 00 | 5/5 | 15 | fait |
 | 02 | [Sortie structurée de l'étape agent (output_schema)](02-sortie-structuree/README.md) | P2 | Phase 1 | 00 | 6/6 | 22 | fait |
 | 03 | [Vue graphe dans le portail](03-vue-graphe/README.md) | P7 | Phase 1 | 01 | 5/5 | 12 | fait |
-| 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 0/6 | 13 | à faire |
-| 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 0/6 | 15 | à faire |
-| 06 | [Étape route : le LLM choisit parmi des branches déclarées](06-etape-route/README.md) | P8 | Phase 2 | 02, 03 | 0/5 | 10 | à faire |
+| 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 6/6 | 13 | fait |
+| 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 6/6 | 15 | fait |
+| 06 | [Étape route : le LLM choisit parmi des branches déclarées](06-etape-route/README.md) | P8 | Phase 2 | 02, 03 | 5/5 | 10 | fait |
 | 07 | [Sauvegarde et reprise d'un lancement](07-reprise/README.md) | P4 | Phase 3 | 00, 01, 05 | 0/8 | 10 | à faire |
 | 08 | [Étape parallel](08-etape-parallele/README.md) | P5 | Phase 3 | 00 | 0/7 | 10 | à faire |
 
@@ -129,33 +129,33 @@ Rendre le graphe visible : un onglet **Graphe** dans le panneau d'un workflow, g
 
 Appeler un autre workflow comme une étape, avec ses propres entrées, pour ne plus recopier les parties communes (lecture de mails, inventaire, rapport). Le sous-workflow partage les rappels du parent (événements, validations, saisies, arrêt, bac à sable) ; sa sortie est le message de son étape `end` et son `ctx` est lisible par `{{appel.steps.<id>.output}}`.
 
-- [ ] [04.01 Nœud workflow : appel et sortie](04-sous-workflow/01-noeud-workflow/README.md) · 2 tests
-- [ ] [04.02 Événements de l'enfant transmis au parent](04-sous-workflow/02-evenements/README.md) · 2 tests
-- [ ] [04.03 Erreur dans l'enfant](04-sous-workflow/03-erreurs-enfant/README.md) · 2 tests
-- [ ] [04.04 Garde-fous : appels circulaires, profondeur, fichier absent](04-sous-workflow/04-garde-fous/README.md) · 3 tests
-- [ ] [04.05 Arrêt propagé à l'enfant](04-sous-workflow/05-annulation/README.md) · 1 tests
-- [ ] [04.06 Validation par schema.py](04-sous-workflow/06-schema/README.md) · 3 tests
+- [x] [04.01 Nœud workflow : appel et sortie](04-sous-workflow/01-noeud-workflow/README.md) · 2 tests
+- [x] [04.02 Événements de l'enfant transmis au parent](04-sous-workflow/02-evenements/README.md) · 2 tests
+- [x] [04.03 Erreur dans l'enfant](04-sous-workflow/03-erreurs-enfant/README.md) · 2 tests
+- [x] [04.04 Garde-fous : appels circulaires, profondeur, fichier absent](04-sous-workflow/04-garde-fous/README.md) · 3 tests
+- [x] [04.05 Arrêt propagé à l'enfant](04-sous-workflow/05-annulation/README.md) · 1 tests
+- [x] [04.06 Validation par schema.py](04-sous-workflow/06-schema/README.md) · 3 tests
 
 ### 05 · Variables d'état (state: et set:) (P6)
 
 Donner au workflow un état déclaré qui survit aux passages d'une boucle : des variables typées en tête du fichier, chacune avec sa règle de fusion (`replace`, `append`, `merge`, `add`), mises à jour par `set:` sur n'importe quelle étape. C'est l'équivalent déclaratif des réducteurs de LangGraph. Les variables se lisent avec `{{state.nom}}` et `{"var": "state.nom"}`.
 
-- [ ] [05.01 Déclaration et valeurs initiales](05-variables-etat/01-declaration/README.md) · 1 tests
-- [ ] [05.02 set: avec la règle replace](05-variables-etat/02-set-replace/README.md) · 3 tests
-- [ ] [05.03 Règles append, add et merge](05-variables-etat/03-reducteurs/README.md) · 3 tests
-- [ ] [05.04 Valeurs calculées par JsonLogic](05-variables-etat/04-valeurs-jsonlogic/README.md) · 1 tests
-- [ ] [05.05 Lecture dans les gabarits et le routage](05-variables-etat/05-lecture/README.md) · 2 tests
-- [ ] [05.06 Validation par schema.py](05-variables-etat/06-schema/README.md) · 5 tests
+- [x] [05.01 Déclaration et valeurs initiales](05-variables-etat/01-declaration/README.md) · 1 tests
+- [x] [05.02 set: avec la règle replace](05-variables-etat/02-set-replace/README.md) · 3 tests
+- [x] [05.03 Règles append, add et merge](05-variables-etat/03-reducteurs/README.md) · 3 tests
+- [x] [05.04 Valeurs calculées par JsonLogic](05-variables-etat/04-valeurs-jsonlogic/README.md) · 1 tests
+- [x] [05.05 Lecture dans les gabarits et le routage](05-variables-etat/05-lecture/README.md) · 2 tests
+- [x] [05.06 Validation par schema.py](05-variables-etat/06-schema/README.md) · 5 tests
 
 ### 06 · Étape route : le LLM choisit parmi des branches déclarées (P8)
 
 Un routeur piloté par le LLM, sans texte libre : l'étape `route` pose une question à CSAgent, qui ne peut répondre que par l'un des `choices` déclarés. Toute réponse hors liste mène à `default`. C'est le motif « routeur » des graphes d'orchestration, en gardant la règle : le LLM ne crée jamais d'arête.
 
-- [ ] [06.01 Le choix du LLM détermine l'étape suivante](06-etape-route/01-choix/README.md) · 2 tests
-- [ ] [06.02 Réponse hors liste : branche par défaut](06-etape-route/02-hors-liste/README.md) · 2 tests
-- [ ] [06.03 Question envoyée au LLM](06-etape-route/03-consigne/README.md) · 1 tests
-- [ ] [06.04 Validation par schema.py](06-etape-route/04-schema/README.md) · 4 tests
-- [ ] [06.05 Arêtes route dans la vue graphe](06-etape-route/05-graphe/README.md) · 1 tests
+- [x] [06.01 Le choix du LLM détermine l'étape suivante](06-etape-route/01-choix/README.md) · 2 tests
+- [x] [06.02 Réponse hors liste : branche par défaut](06-etape-route/02-hors-liste/README.md) · 2 tests
+- [x] [06.03 Question envoyée au LLM](06-etape-route/03-consigne/README.md) · 1 tests
+- [x] [06.04 Validation par schema.py](06-etape-route/04-schema/README.md) · 4 tests
+- [x] [06.05 Arêtes route dans la vue graphe](06-etape-route/05-graphe/README.md) · 1 tests
 
 ### 07 · Sauvegarde et reprise d'un lancement (P4)
 
@@ -203,7 +203,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | D3 | Validation JSON maison ou dépendance `jsonschema` (compilation Nuitka) ? | 02.01 | validation maison (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
 | D4 | Nombre de relances d'une sortie structurée invalide (proposition : 1) | 02.05 | 1, constante `MAX_RELANCES` (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
 | D5 | Rendu de la vue graphe : SVG écrit à la main ou bibliothèque embarquée hors ligne ? | 03.05 | SVG écrit à la main, disposition isolée dans `ui/graph-layout.js` pour pouvoir passer à dagre (validé par Artydev) | 2026-12-22 |
-| D6 | Profondeur maximale des sous-workflows (proposition : 3) | 04.04 | | |
+| D6 | Profondeur maximale des sous-workflows (proposition : 3) | 04.04 | 3 niveaux sous le workflow principal, constante `MAX_PROFONDEUR` (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
 | D7 | Types d'étapes non rejouables lors d'une reprise | 07.06 | | |
 | D8 | Nombre de sauvegardes gardées (proposition : 50) | 07.08 | | |
 | D9 | L'étape `parallel` est-elle utile pour nos workflows actuels, ou reportée ? | 08 | | |
@@ -236,6 +236,26 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 03.04 | Chaque lancement enregistré porte `path`, les ids des étapes dans l'ordre de démarrage, limité à 500. 2 tests ajoutés (466 verts). | Claude |
 | 2026-12-22 | 03.05 | Onglet **Graphe** dans le panneau (suivi en direct) et dans le résultat d'un lancement (chemin parcouru), en SVG écrit à la main (D5). Disposition isolée dans `ui/graph-layout.js`. 3 tests Python (469 verts) et 11 tests JavaScript ajoutés (35 verts). | Claude |
 | 2026-12-22 | 03 | Étape terminée : 12/12 dans `lancer_tests.py 03-vue-graphe`, 469/469 dans la suite existante, 35/35 en JavaScript, `engine.py --check` sans erreur. Rendu vérifié dans Chromium. Rapport : [03-vue-graphe/RAPPORT.md](03-vue-graphe/RAPPORT.md). | Claude |
+| 2026-12-22 | 04.01 | Étape `workflow` (`nodes/workflow_node.py`) : `output` = message de `end`, `steps` = `ctx` de l'enfant. `WorkflowEngine.sous_moteur()` construit le moteur de l'enfant avec les rappels du parent. 6 tests dans le nouveau fichier `tests/test_sous_workflow.py` (475 verts). | Claude |
+| 2026-12-22 | 04.02 | `WorkflowEngine._relais()` : ids préfixés (`appel/salut`), champ `parent`, événements `subworkflow_*`. Étapes de l'enfant affichées sous l'étape appelante (portail, chat, résultat, `children` dans l'historique). 12 tests Python (487 verts) et 2 tests JavaScript (37 verts) ajoutés. | Claude |
+| 2026-12-22 | 04.03 | L'étape `workflow` est en erreur avec le message de l'enfant ; `continue_on_error` et `next_if` sur `appel.status` s'appliquent. 4 tests ajoutés (491 verts). | Claude |
+| 2026-12-22 | 04.04 | `refus()` dans `nodes/workflow_node.py` : appel circulaire, plus de 3 niveaux (D6), fichier absent ; YAML illisible signalé sans exception. Un brouillon reste sous bac à sable quand un autre workflow l'appelle. 5 tests ajoutés (496 verts). | Claude |
+| 2026-12-22 | 04.05 | L'enfant reçoit le même `threading.Event` : arrêt avant son étape suivante, script en cours interrompu, étapes marquées arrêtées dans l'historique. 2 tests ajoutés (498 verts). | Claude |
+| 2026-12-22 | 04.06 | `schema.check()` contrôle `path` et `inputs` ; `schema.check_file()`, utilisé par `--check` et le serveur MCP, ouvre les sous-workflows. Cartes du portail et refus des étapes humaines par MCP étendus aux sous-workflows. `weather-2.yaml` découpé avec `weather-ville.yaml`. Documentation et `csflow.schema.json` à jour. 9 tests ajoutés (507 verts). | Claude |
+| 2026-12-22 | 04 | Étape terminée : 13/13 dans `lancer_tests.py 04-sous-workflow`, 507/507 dans la suite existante, 37/37 en JavaScript, `engine.py --check` sans erreur sur les 37 workflows. Rendu vérifié dans Chromium. Rapport : [04-sous-workflow/RAPPORT.md](04-sous-workflow/RAPPORT.md). | Claude |
+| 2026-12-22 | 05.01 | Nouveau module `etat.py` : types et valeurs de départ. `ctx['state']` est créé au démarrage quand le workflow a un bloc `state:` ; une étape d'id `state` est alors refusée. 4 tests dans le nouveau fichier `tests/test_etat.py`. | Claude |
+| 2026-12-22 | 05.02 | `set:` appliqué après l'étape (`WorkflowEngine._apply_set`), valeurs converties dans le type déclaré (`etat.convertir`). Valeur impossible : étape en erreur, ou avertissement avec `continue_on_error`. 9 tests ajoutés. | Claude |
+| 2026-12-22 | 05.03 | Règles `append`, `add` et `merge` dans `etat.fusionner()` ; `replace` quand `reduce` est absent. 4 tests ajoutés. | Claude |
+| 2026-12-22 | 05.04 | `jsonlogic.est_regle()` distingue une règle d'un dictionnaire de données ; la règle est évaluée sur `ctx`, état compris. 6 tests ajoutés. | Claude |
+| 2026-12-22 | 05.05 | Rien à changer dans le moteur (00.02 suffisait) : gabarits, `skip_if`, `transform`, `skip_if_logic` et `next_if` lisent l'état. Section du README avec l'exemple `historique_erreurs.yaml`, exécuté avec un faux agent. 3 tests ajoutés. | Claude |
+| 2026-12-22 | 05.06 | `schema.check()` contrôle le bloc `state:`, les `set:` (variable non déclarée, valeur fixe impossible à convertir) et la lecture de variables non déclarées. Messages dans `friendly.py`, `csflow.schema.json` régénéré, README, REFERENCE et CSFLOW_LLM_GUIDE à jour. 11 tests ajoutés. | Claude |
+| 2026-12-22 | 05 | Étape terminée : 15/15 dans `lancer_tests.py 05-variables-etat`, 544/544 dans la suite existante, 37/37 en JavaScript, `engine.py --check` sans erreur sur les 37 workflows. Rapport : [05-variables-etat/RAPPORT.md](05-variables-etat/RAPPORT.md). | Claude |
+| 2026-12-22 | 06.01 | Étape `route` (`nodes/route_node.py`) : le moteur suit `choix`, la raison est dans `{{id.raison}}` et dans l'événement `step_done`. L'échange JSON avec CSAgent (consigne, contrôle, relance) devient `agent_node.demander_json()`, partagé avec l'étape `agent`. 8 tests dans le nouveau fichier `tests/test_route.py`. | Claude |
+| 2026-12-22 | 06.02 | Réponse hors liste, même après la relance : branche par défaut, `status: ok` et un `workflow_warning` qui cite l'étape, la branche suivie et la réponse reçue. 7 tests ajoutés. | Claude |
+| 2026-12-22 | 06.03 | Question, choix avec leur description, puis demande de JSON ; CSAgent est prié de seulement choisir, sans traiter la demande. 3 tests ajoutés. | Claude |
+| 2026-12-22 | 06.04 | `schema.check()` contrôle `question`, `choices` et `default` (`_verifier_route`), messages dans `friendly.py`, `csflow.schema.json`, README, REFERENCE et CSFLOW_LLM_GUIDE à jour. `workflows/tri_demandes.yaml` ajouté ; l'exemple du dossier avait une étape `user_input` sans `prompt`, corrigé. 6 tests ajoutés. | Claude |
+| 2026-12-22 | 06.05 | `schema.aretes()` : une arête `route` par choix, libellée par sa description ; forme « décision ». Raison de chaque choix gardée dans l'historique (`routes`) et affichée au survol de la flèche et dans le détail de l'étape. Une `route` dans une boucle sans limite est signalée comme un `agent`. 4 tests Python et 1 test JavaScript ajoutés, rendu vérifié dans Chromium. | Claude |
+| 2026-12-22 | 06 | Étape terminée : 10/10 dans `lancer_tests.py 06-etape-route`, 572/572 dans la suite existante, 38/38 en JavaScript, `engine.py --check` sans erreur sur les 38 workflows. Non essayé avec le vrai CSAgent. Rapport : [06-etape-route/RAPPORT.md](06-etape-route/RAPPORT.md). | Claude |
 
 ## Contenu du dossier
 

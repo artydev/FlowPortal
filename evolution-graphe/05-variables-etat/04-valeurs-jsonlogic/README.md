@@ -1,6 +1,6 @@
 # 05.04 · Valeurs calculées par JsonLogic
 
-Étape : [05 · Variables d'état (state: et set:)](../README.md) · statut : à faire
+Étape : [05 · Variables d'état (state: et set:)](../README.md) · statut : fait
 
 ## Objectif
 
@@ -27,4 +27,12 @@ python evolution-graphe/lancer_tests.py 05-variables-etat/04-valeurs-jsonlogic
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-22)
+
+- `jsonlogic.est_regle()` : un dictionnaire dont la seule clé est un opérateur connu est une règle, sinon une donnée.
+- La règle lit les résultats des étapes et l'état : `{"+": [{"var": "state.n"}, 1]}`.
+- Une variable booléenne reçoit le vrai ou le faux du résultat. Un texte est converti : la sortie « False » donne faux.
+- Une règle impossible à évaluer se comporte comme une valeur impossible à convertir (05.02).
+- 6 tests ajoutés (classe `RegleJsonLogicTests`).

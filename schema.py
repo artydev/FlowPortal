@@ -6,6 +6,7 @@ Les mots-clés propres à chaque type d'étape sont déclarés dans le décorate
 les mots-clés communs aux étapes et le type `end` (géré par le moteur), puis offre :
 
     check(texte_yaml)       → liste de (niveau, ligne, message) : erreurs et avertissements
+    check_file(chemin)      → la même chose, en ouvrant aussi les sous-workflows (étapes `workflow`)
     describe(markdown)      → l'aide listant tous les types et leurs paramètres
     json_schema()           → un schéma JSON (autocomplétion et erreurs dans VS Code)
 
@@ -17,12 +18,15 @@ En ligne de commande (depuis workflow\\) :
 
 import difflib
 import re
+from pathlib import Path
 
 import yaml
 
+import etat
 import jsonlogic
 import sortie_structuree
 from nodes import PARAMS, REGISTRY, SUMMARIES
+from nodes.workflow_node import chemin_enfant, refus
 
 # ── mots-clés du fichier ──────────────────────────────────────────────────────
 TOP_KEYS = {
@@ -30,6 +34,8 @@ TOP_KEYS = {
     "description": "description du workflow",
     "category":    "catégorie du workflow (texte libre) : sert à filtrer et regrouper les cartes du portail",
     "inputs":      "variables d'entrée, utilisables dans tout le workflow avec {{nom}}",
+    "state":       "variables d'état, qui gardent leur valeur d'un passage de boucle à l'autre : "
+                   "{nom: {type, reduce, default}} ; mises à jour par « set » sur une étape, lues avec {{state.nom}}",
     "steps":       "liste des étapes",
 }
 
@@ -53,6 +59,8 @@ COMMON_KEYS = {
                           "s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}", False),
     "on_max_visits":     ("id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter "
                           "le workflow en erreur)", False),
+    "set":               ("variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; "
+                          "une valeur peut contenir des {{variables}} ou être une règle JsonLogic", False),
     "on_approve":        ("human_approval : id de l'étape suivante si approuvé", False),
     "on_reject":         ("human_approval : id de l'étape suivante si rejeté", False),
 }
@@ -68,6 +76,7 @@ BUILTIN_VARS = {
     "{{env.NOM}}":  "variable d'environnement NOM",
     "{{id.output}}": "résultat de l'étape « id » ; autres champs : {{id.returncode}}, {{id.stdout}}, "
                      "{{id.status}}... selon le type",
+    "{{state.nom}}": "variable d'état déclarée dans `state`",
     "{{nom}}":      "variable déclarée dans `inputs`",
 }
 
@@ -81,7 +90,13 @@ _JSON_TYPES = {
     "max_chars":         ["integer", "string"],
     "max_visits":        "integer",
     "output_schema":     "object",
+    "inputs":            "object",
+    "set":               "object",
+    "choices":           "object",
 }
+
+# Types d'étape qui interrogent CSAgent : coût, boucles à borner, étiquette « CSAgent » du portail
+TYPES_CSAGENT = ("agent", "route")
 
 _VAR_RE = re.compile(r"\{\{(.+?)\}\}")      # même motif que le moteur
 
@@ -113,7 +128,7 @@ def aretes(steps: list) -> list:
 
     label : texte à afficher sur l'arête (règle résumée, « sinon », « approuvé »…), vide si la suite est simple.
     kind : next | sequence (étape suivante de la liste) | condition (branche de next_if) |
-    approve | reject | max_visits (sortie on_max_visits). Suit les règles de WorkflowEngine._next_id ;
+    approve | reject | route (choix d'une étape route) | max_visits (sortie on_max_visits). Suit les règles de WorkflowEngine._next_id ;
     une cible inexistante est ignorée (check() la signale)."""
     steps = [s for s in steps if isinstance(s, dict)]
     ids = [s.get("id") for s in steps]
@@ -132,6 +147,14 @@ def aretes(steps: list) -> list:
         if stype == "human_approval":
             add(sid, step.get("on_approve"), "approve", "approuvé")
             add(sid, step.get("on_reject"), "reject", "refusé")
+            continue
+        if stype == "route":
+            choices = step.get("choices")
+            choices = choices if isinstance(choices, dict) else {}
+            for choix, description in choices.items():
+                add(sid, choix, "route", "" if description is None else str(description))
+            if step.get("default") not in list(choices):
+                add(sid, step.get("default"), "route", "par défaut")
             continue
         branches = step.get("next_if")
         branches = [b for b in branches if isinstance(b, dict)] if isinstance(branches, list) else []
@@ -186,11 +209,13 @@ def cycles_sans_limite(steps: list) -> list:
 # ── validation ────────────────────────────────────────────────────────────────
 def _positions(root) -> dict:
     """Numéros de ligne (à partir de 1) des clés du fichier et de chaque étape."""
-    pos = {"top": {}, "steps": []}
+    pos = {"top": {}, "state": {}, "steps": []}
     if not isinstance(root, yaml.MappingNode):
         return pos
     for knode, vnode in root.value:
         pos["top"][knode.value] = knode.start_mark.line + 1
+        if knode.value == "state" and isinstance(vnode, yaml.MappingNode):
+            pos["state"] = {k.value: k.start_mark.line + 1 for k, _ in vnode.value}
         if knode.value == "steps" and isinstance(vnode, yaml.SequenceNode):
             for item in vnode.value:
                 d = {"_start": item.start_mark.line + 1}
@@ -211,9 +236,51 @@ def _strings(obj):
             yield from _strings(v)
 
 
+def _lectures_etat(step: dict) -> list:
+    """Variables d'état lues par une étape, sans le préfixe « state. », dans ses {{gabarits}} et ses règles JsonLogic."""
+    chemins = [ref.strip() for texte in _strings(step) for ref in _VAR_RE.findall(texte)]
+    affectations = step.get("set")
+    chemins += jsonlogic.variables([step.get("skip_if_logic"), step.get("next_if"),
+                                    [v for v in (affectations.values() if isinstance(affectations, dict) else ())
+                                     if jsonlogic.est_regle(v)]])
+    return list(dict.fromkeys(c.partition(".")[2] for c in chemins if c.split(".")[0] == "state"))
+
+
 def _suggest(word, choices) -> str:
-    close = difflib.get_close_matches(str(word), list(choices), n=1, cutoff=0.6)
+    close = difflib.get_close_matches(str(word), [str(x) for x in choices], n=1, cutoff=0.6)
     return f" — vouliez-vous dire « {close[0]} » ?" if close else ""
+
+
+def _verifier_route(step: dict, ids: list) -> list:
+    """Problèmes propres à une étape `route` : [(niveau, clé concernée, message)]."""
+    out = []
+    question, choices = step.get("question"), step.get("choices")
+    if "question" in step and not (isinstance(question, str) and question.strip()):
+        out.append(("error", "question", "« question » doit être un texte non vide"))
+    if "choices" in step and not (isinstance(choices, dict) and choices):
+        out.append(("error", "choices", "« choices » doit être un dictionnaire non vide {id d'étape: description}"))
+    for choix, description in (choices if isinstance(choices, dict) else {}).items():
+        if not isinstance(choix, str):
+            out.append(("error", "choices", f"« choices » : le choix « {choix} » doit être un texte (entre guillemets)"))
+        elif choix not in ids:
+            out.append(("error", "choices",
+                        f"« choices » : « {choix} » ne désigne aucune étape{_suggest(choix, ids)}"))
+        if isinstance(description, (dict, list)):
+            out.append(("error", "choices", f"« choices » : la description de « {choix} » doit être un texte"))
+        elif not str("" if description is None else description).strip():
+            out.append(("warn", "choices",
+                        f"« choices » : « {choix} » n'a pas de description, CSAgent ne choisira que d'après ce nom"))
+    if "default" in step:
+        if step["default"] not in ids:
+            out.append(("error", "default", f"« default: {step['default']} » ne désigne aucune étape"
+                                            f"{_suggest(step['default'], ids)}"))
+    elif isinstance(choices, dict) and choices:
+        out.append(("warn", "choices", f"« default » absent : si CSAgent ne répond pas par l'un des choix, le premier "
+                                       f"(« {next(iter(choices))} ») sera suivi"))
+    for key in ("next", "next_if", "on_approve", "on_reject"):
+        if key in step:
+            out.append(("warn", key, f"« {key} » est sans effet sur une étape route : la suite est l'un des « choices »"))
+    return out
 
 
 def check(text: str) -> list:
@@ -244,6 +311,20 @@ def check(text: str) -> list:
     if "category" in wf and not isinstance(wf["category"], (str, type(None))):
         add("error", pos["top"].get("category"), "« category » doit être un texte (ex. category: Démo)")
 
+    declarations, declarees = wf.get("state") or {}, {}          # declarees : celles sans erreur
+    if not isinstance(declarations, dict):
+        add("error", pos["top"].get("state"), "« state » doit être un dictionnaire {nom: {type, reduce, default}}")
+        declarations = {}
+    for nom, decl in declarations.items():
+        problemes = etat.verifier_declaration(nom, decl)
+        for level, msg in problemes:
+            add(level, pos["state"].get(str(nom), pos["top"].get("state")), msg)
+        if not any(level == "error" for level, _ in problemes):
+            declarees[nom] = decl
+    if declarations and "state" in (wf.get("inputs") or {}):
+        add("error", pos["top"].get("inputs"),
+            "l'entrée « state » porte le nom réservé aux variables d'état ; renommez-la")
+
     steps = wf.get("steps")
     if not isinstance(steps, list) or not steps:
         add("error", pos["top"].get("steps", 1), "« steps » doit être une liste d'étapes non vide")
@@ -252,6 +333,8 @@ def check(text: str) -> list:
     types = node_types()
     ids = [s.get("id") for s in steps if isinstance(s, dict) and s.get("id")]
     known_refs = set(ids) | set(wf.get("inputs") or {}) | {"today", "now", "run_id"}
+    if declarations:
+        known_refs.add("state")
     seen = set()
 
     for i, step in enumerate(steps):
@@ -267,6 +350,9 @@ def check(text: str) -> list:
             add("warn", start, f"{label} : pas d'« id » (le moteur utilisera step_{i + 1})")
         elif sid in seen:
             add("error", sp.get("id", start), f"{label} : id en double")
+        elif sid == "state" and wf.get("state"):
+            add("error", sp.get("id", start),
+                f"{label} : l'id « state » est réservé aux variables d'état, qu'elle écraserait ; renommez l'étape")
         seen.add(sid)
 
         stype = step.get("type")
@@ -309,6 +395,30 @@ def check(text: str) -> list:
         if "output_schema" in params and "output_schema" in step:
             for level, msg in sortie_structuree.verifier_schema(step["output_schema"]):
                 add(level, sp.get("output_schema", start), f"{label} : {msg}")
+        if stype == "route":
+            for level, key, msg in _verifier_route(step, ids):
+                add(level, sp.get(key, start), f"{label} : {msg}")
+        if stype == "workflow":
+            if "path" in step and not (isinstance(step["path"], str) and step["path"].strip()):
+                add("error", sp.get("path", start), f"{label} : « path » doit être un nom de fichier (texte)")
+            if "{{" in str(step.get("path", "")):
+                add("error", sp.get("path", start),
+                    f"{label} : « path » d'un sous-workflow ne peut pas contenir de {{{{variable}}}} : le fichier appelé "
+                    f"doit être connu avant l'exécution (utilisez next_if pour choisir entre plusieurs étapes)")
+            if not isinstance(step.get("inputs"), (dict, type(None))):
+                add("error", sp.get("inputs", start),
+                    f"{label} : « inputs » doit être un dictionnaire {{nom: valeur}}")
+        affectations = step.get("set")
+        if not isinstance(affectations, (dict, type(None))):
+            add("error", sp.get("set", start), f"{label} : « set » doit être un dictionnaire {{nom: valeur}}")
+            affectations = None
+        for nom, valeur in (affectations or {}).items():
+            if nom not in declarations:
+                add("error", sp.get("set", start),
+                    f"{label} : set, variable « {nom} » non déclarée dans « state »{_suggest(nom, declarations)}")
+            elif nom in declarees:
+                for level, msg in etat.verifier_valeur(nom, valeur, declarees[nom]):
+                    add(level, sp.get("set", start), f"{label} : {msg}")
         nif = step.get("next_if")
         if nif is not None:
             if not isinstance(nif, list):
@@ -331,6 +441,15 @@ def check(text: str) -> list:
                 if key not in step:
                     add("warn", start, f"{label} : « {key} » absent, le workflow s'arrêtera sur cette branche")
 
+        if declarations:
+            for chemin in _lectures_etat(step):
+                if not chemin:
+                    add("warn", start, f"{label} : « state » seul ne donne rien, précisez la variable d'état : "
+                                       f"{{{{state.nom}}}}")
+                elif chemin.split(".")[0] not in declarations:
+                    add("warn", start, f"{label} : la variable d'état « {chemin} » n'est pas déclarée dans « state » "
+                                       f"(sera remplacée par du vide){_suggest(chemin, declarations)}")
+
         for text_value in _strings({k: v for k, v in step.items() if k != "id"}):
             for ref in _VAR_RE.findall(text_value):
                 head = ref.strip().split(".", 1)[0]
@@ -343,13 +462,120 @@ def check(text: str) -> list:
     if not any(level == "error" for level, _, _ in issues):      # graphe fiable seulement sans erreur
         for boucle in cycles_sans_limite(steps):
             for i, step in enumerate(steps):
-                if step.get("type") == "agent" and step.get("id") in boucle and "max_visits" not in step:
+                if step.get("type") in TYPES_CSAGENT and step.get("id") in boucle and "max_visits" not in step:
                     add("warn", pos["steps"][i].get("_start"),
-                        f"étape « {step['id']} » (agent) : dans un cycle sans limite ({', '.join(boucle)}), "
+                        f"étape « {step['id']} » ({step['type']}) : dans un cycle sans limite ({', '.join(boucle)}), "
                         f"CSAgent peut être appelé des centaines de fois ; ajoutez « max_visits »")
 
     issues.sort(key=lambda x: (x[1] is None, x[1] or 0))
     return issues
+
+
+# ── sous-workflows (étapes `workflow`) ────────────────────────────────────────
+def _lire_workflow(chemin: Path) -> tuple:
+    """(texte, workflow) d'un fichier ; (None, {}) s'il est illisible ou n'est pas un workflow."""
+    try:
+        text = chemin.read_text(encoding="utf-8")
+        wf = yaml.safe_load(text)
+    except (OSError, ValueError, yaml.YAMLError):
+        return None, {}
+    return (text, wf) if isinstance(wf, dict) and isinstance(wf.get("steps"), list) else (None, {})
+
+
+def _appels(wf: dict) -> list:
+    """[(position, étape)] des étapes `workflow` dont le fichier est connu (check() signale les autres)."""
+    steps = wf.get("steps")
+    return [(i, s) for i, s in enumerate(steps if isinstance(steps, list) else [])
+            if isinstance(s, dict) and s.get("type") == "workflow"
+            and isinstance(s.get("path"), str) and s["path"].strip() and "{{" not in s["path"]]
+
+
+def etapes_incluses(wf: dict, dossier) -> list:
+    """Étapes d'un workflow et de tous les sous-workflows qu'il peut appeler. dossier : celui du workflow.
+    Un fichier appelé plusieurs fois n'est compté qu'une fois ; un fichier absent ou illisible est ignoré."""
+    out, vus, pile = [], set(), [(wf, Path(dossier))]
+    while pile:
+        courant, base = pile.pop(0)
+        steps = courant.get("steps")
+        out += [s for s in (steps if isinstance(steps, list) else []) if isinstance(s, dict)]
+        for _, step in _appels(courant):
+            chemin = chemin_enfant(step["path"], base)
+            if chemin not in vus:
+                vus.add(chemin)
+                pile.append((_lire_workflow(chemin)[1], chemin.parent))
+    return out
+
+
+def _probleme(chemin: Path, pile: tuple, connus: dict) -> str | None:
+    """Première raison pour laquelle le sous-workflow `chemin`, appelé depuis `pile`, échouerait à coup sûr."""
+    if (chemin, pile) not in connus:
+        connus[chemin, pile] = _chercher_probleme(chemin, pile, connus)
+    return connus[chemin, pile]
+
+
+def _chercher_probleme(chemin: Path, pile: tuple, connus: dict) -> str | None:
+    raison = refus(chemin, pile)
+    if raison:
+        return raison
+    text, wf = _lire_workflow(chemin)
+    if text is None:
+        return f"sous-workflow illisible : {chemin.name}"
+    for level, line, msg in check(text):
+        if level == "error":
+            return f"erreur dans le sous-workflow {chemin.name}{f', ligne {line}' if line else ''} : {msg}"
+    for _, step in _appels(wf):
+        raison = _probleme(chemin_enfant(step["path"], chemin.parent), (*pile, chemin), connus)
+        if raison:
+            return raison
+    return None
+
+
+def check_sous_workflows(text: str, dossier, fichier=None) -> list:
+    """Contrôle les sous-workflows appelés par un workflow, en ouvrant leurs fichiers. Même résultat que check().
+
+    dossier : dossier du workflow ; fichier : son chemin s'il est connu (pour repérer qu'il s'appelle lui-même).
+    Erreurs : fichier absent ou illisible, appel circulaire, trop de niveaux, erreur dans un sous-workflow.
+    Avertissements : entrée inconnue du sous-workflow, sous-workflow avec agent dans une boucle sans limite."""
+    try:
+        wf = yaml.safe_load(text)
+        pos = _positions(yaml.compose(text))["steps"]
+    except yaml.YAMLError:
+        return []                                 # déjà signalé par check()
+    if not isinstance(wf, dict):
+        return []
+    dossier = Path(dossier)
+    # sans chemin connu, un nom fictif tient la place du workflow principal dans la pile (compte des niveaux)
+    pile = (Path(fichier).resolve() if fichier else dossier.resolve() / "(ce workflow)",)
+    issues, connus = [], {}
+    appels = _appels(wf)
+    sans_limite = {sid for boucle in cycles_sans_limite(wf["steps"]) for sid in boucle} if appels else set()
+    for i, step in appels:
+        label = f"étape « {step.get('id') or f'n°{i + 1}'} »"
+        chemin = chemin_enfant(step["path"], dossier)
+        raison = _probleme(chemin, pile, connus)
+        if raison:
+            issues.append(("error", pos[i].get("path"), f"{label} : {raison}"))
+            continue
+        enfant = _lire_workflow(chemin)[1]
+        entrees = enfant.get("inputs") or {}
+        for nom in step.get("inputs") if isinstance(step.get("inputs"), dict) else ():
+            if nom not in entrees:
+                issues.append(("warn", pos[i].get("inputs"),
+                               f"{label} : l'entrée « {nom} » n'est pas déclarée dans {chemin.name}, elle sera ignorée"
+                               f"{_suggest(nom, entrees)}"))
+        if step.get("id") in sans_limite and "max_visits" not in step and \
+                any(s.get("type") in TYPES_CSAGENT for s in etapes_incluses(enfant, chemin.parent)):
+            issues.append(("warn", pos[i].get("_start"),
+                           f"{label} : {chemin.name} appelle CSAgent et cette étape est dans un cycle sans limite ; "
+                           f"ajoutez « max_visits »"))
+    return issues
+
+
+def check_file(path) -> list:
+    """check() sur un fichier, sous-workflows compris."""
+    path = Path(path)
+    text = path.read_text(encoding="utf-8")
+    return sorted(check(text) + check_sous_workflows(text, path.parent, path), key=lambda x: (x[1] is None, x[1] or 0))
 
 
 def format_issues(name: str, issues: list) -> str:
@@ -432,6 +658,21 @@ def json_schema() -> dict:
             "description": {"type": "string", "description": TOP_KEYS["description"]},
             "category":    {"type": "string", "description": TOP_KEYS["category"]},
             "inputs":      {"type": "object", "description": TOP_KEYS["inputs"]},
+            "state":       {
+                "type": "object", "description": TOP_KEYS["state"],
+                "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                        "type":        {"enum": list(etat.TYPES), "description": "type de la variable"},
+                        "reduce":      {"enum": list(etat.REGLES),
+                                        "description": "règle de fusion appliquée par « set » (défaut : replace)"},
+                        "default":     {"description": "valeur de départ (défaut : la valeur vide du type)"},
+                        "description": {"type": "string", "description": "à quoi sert la variable"},
+                    },
+                    "required": ["type"],
+                    "additionalProperties": False,
+                },
+            },
             "steps":       {"type": "array", "minItems": 1, "description": TOP_KEYS["steps"],
                             "items": {"oneOf": variants}},
         },

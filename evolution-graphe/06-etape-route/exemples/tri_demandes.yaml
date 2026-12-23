@@ -20,6 +20,6 @@ steps:
     next: fin
   - id: humain
     type: user_input
-    message: "Demande transmise à un humain ({{aiguillage.raison}})"
+    prompt: "Demande transmise à un humain ({{aiguillage.raison}})"
   - id: fin
     type: end

@@ -1,0 +1,12 @@
+name: inventaire-machine
+description: Inventaire d'une machine (données fictives). Sous-workflow de parent.yaml ; se lance aussi seul.
+inputs:
+  machine: poste-demo
+steps:
+  - id: disques
+    type: transform
+    description: Espace disque relevé
+    expression: "'C: 82 %, D: 41 %'"
+  - id: fin
+    type: end
+    message: "Inventaire de {{machine}} terminé"

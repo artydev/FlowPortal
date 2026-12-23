@@ -1,6 +1,6 @@
 # 06.02 · Réponse hors liste : branche par défaut
 
-Étape : [06 · Étape route : le LLM choisit parmi des branches déclarées](../README.md) · statut : à faire
+Étape : [06 · Étape route : le LLM choisit parmi des branches déclarées](../README.md) · statut : fait
 
 ## Objectif
 
@@ -28,4 +28,13 @@ python evolution-graphe/lancer_tests.py 06-etape-route/02-hors-liste
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-22)
+
+- La relance de l'étape 02.05 est reprise telle quelle : une réponse hors liste est redemandée une fois.
+- Si elle reste hors liste : `default` (sinon le premier choix), `status: ok`, et un avertissement visible dans
+  l'historique, qui cite l'étape, la branche suivie et ce qui n'allait pas.
+- `{{id.raison}}` vaut alors « réponse hors liste, branche par défaut ».
+- `default` peut être une étape absente de `choices` : elle n'est pas proposée à CSAgent, elle ne sert que de repli.
+- 7 tests ajoutés (classe `HorsListeTests`), dont un arrêt demandé pendant la question et une route dans un sous-workflow.

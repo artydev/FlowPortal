@@ -1,6 +1,6 @@
 # 04.03 · Erreur dans l'enfant
 
-Étape : [04 · Étape workflow : un workflow comme sous-graphe](../README.md) · statut : à faire
+Étape : [04 · Étape workflow : un workflow comme sous-graphe](../README.md) · statut : fait
 
 ## Objectif
 
@@ -28,4 +28,13 @@ python evolution-graphe/lancer_tests.py 04-sous-workflow/03-erreurs-enfant
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-22)
+
+- L'erreur de l'enfant devient celle de l'étape `workflow` : même message, `status: error`. Le parent s'arrête, sauf
+  `continue_on_error`.
+- Les étapes réussies avant l'échec restent lisibles : `{{appel.steps.avant.output}}`.
+- Si l'enfant est refusé avant sa première étape (faute dans son YAML), le message commence par le nom de son fichier.
+- Dans le résultat d'un lancement, le bandeau d'erreur nomme l'étape de l'enfant (`appel/casse`).
+- 4 tests ajoutés.

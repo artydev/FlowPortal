@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../csflow.schema.json
+# Sous-workflow : appelé une fois par ville par weather-2.yaml (étapes « workflow »). Se lance aussi seul.
+name: "weather ville"
+category: Démo
+description: Récupère la météo actuelle d'une ville (Open‑Meteo) et l'enregistre dans tmp/weather_<ville>.json. Sous-workflow de « weather 2 ».
+
+inputs:
+  ville: paris            # sert au nom du fichier : minuscules, sans espace ni accent
+  latitude: "48.8566"
+  longitude: "2.3522"
+
+steps:
+
+  - id: recuperer
+    type: http_get
+    description: Récupération de la météo (Open‑Meteo)
+    url: 'https://api.open-meteo.com/v1/forecast?latitude={{latitude}}&longitude={{longitude}}&current_weather=true'
+    headers:
+      User-Agent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36'
+      Accept: 'application/json'
+    timeout: 30
+
+  - id: enregistrer
+    type: file_write
+    description: Sauvegarde du JSON
+    path: 'tmp/weather_{{ville}}.json'
+    content: '{{recuperer.body}}'
+
+  - id: fin
+    type: end
+    message: 'tmp/weather_{{ville}}.json'

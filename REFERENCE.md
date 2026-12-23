@@ -7,6 +7,7 @@ _Générée par `python engine.py --nodes --md` à partir des `@register` de `no
 - `description` : description du workflow
 - `category` : catégorie du workflow (texte libre) : sert à filtrer et regrouper les cartes du portail
 - `inputs` : variables d'entrée, utilisables dans tout le workflow avec {{nom}}
+- `state` : variables d'état, qui gardent leur valeur d'un passage de boucle à l'autre : {nom: {type, reduce, default}} ; mises à jour par « set » sur une étape, lues avec {{state.nom}}
 - `steps` *(obligatoire)* : liste des étapes
 
 ## Mots-clés de toute étape
@@ -21,8 +22,16 @@ _Générée par `python engine.py --nodes --md` à partir des `@register` de `no
 - `next` : id de l'étape suivante (défaut : l'étape suivante dans la liste)
 - `max_visits` : nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}
 - `on_max_visits` : id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)
+- `set` : variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; une valeur peut contenir des {{variables}} ou être une règle JsonLogic
 - `on_approve` : human_approval : id de l'étape suivante si approuvé
 - `on_reject` : human_approval : id de l'étape suivante si rejeté
+
+### Variables d'état (`state`)
+
+- `type` *(obligatoire)* : `string`, `integer`, `number`, `boolean`, `list` ou `dict`
+- `reduce` : règle de fusion appliquée par `set` : `replace` (défaut, tous les types), `append` (`list`, ajoute un élément), `add` (`integer`, `number`), `merge` (`dict`, premier niveau)
+- `default` : valeur de départ (défaut : `""`, `0`, `false`, `[]` ou `{}` selon le type)
+- `description` : à quoi sert la variable
 
 ## Types d'étape (valeurs de `type:`)
 
@@ -106,6 +115,19 @@ Exécute un script Python (fichier ou code inline) avec l'interpréteur embarqu�
 - `cwd` : dossier d'exécution (défaut : dossier de travail)
 - `timeout` : secondes avant arrêt du processus (défaut 60)
 
+### route
+Demande à CSAgent de choisir l'étape suivante parmi des branches déclarées ; sortie : le choix.
+
+- `question` *(obligatoire)* : question posée à CSAgent (accepte les {{variables}})
+- `choices` *(obligatoire)* : branches possibles : {id d'étape: description}, la description aide CSAgent à choisir
+- `default` : id de l'étape suivie si CSAgent ne répond pas par l'un des choix (défaut : le premier choix)
+- `csagent_url` : URL de CSAgent (défaut : comme l'étape agent)
+- `csagent_key` : clé d'API (défaut demo-secret)
+- `timeout` : secondes sans donnée avant abandon (défaut 180)
+- `auto_confirm` : true = approuver automatiquement les demandes de confirmation de CSAgent
+
+Autres champs produits : `{{id.choix}}` (comme `output`) et `{{id.raison}}`, la raison donnée par CSAgent.
+
 ### shell
 Exécute une commande shell (cmd.exe sous Windows, bash ailleurs).
 
@@ -131,6 +153,14 @@ Demande un texte à l'humain (saisie, interface graphique ou terminal) ; sortie 
 - `csagent_url` : URL de CSAgent pour la dictée (défaut http://localhost:8080)
 - `csagent_key` : clé d'API de CSAgent (défaut demo-secret)
 
+### workflow
+Exécute un autre workflow comme une étape ; sortie : le message de son étape end.
+
+- `path` *(obligatoire)* : fichier du sous-workflow, relatif au dossier du workflow parent (sans {{variable}})
+- `inputs` : valeurs des entrées du sous-workflow : un dictionnaire {nom: valeur}, dont les noms sont déclarés dans son bloc « inputs »
+
+Autre champ produit : `{{id.steps.<étape>.output}}`, le résultat d'une étape du sous-workflow.
+
 ## Variables {{…}}
 
 - `{{today}}` : date du jour (AAAA-MM-JJ)
@@ -139,6 +169,7 @@ Demande un texte à l'humain (saisie, interface graphique ou terminal) ; sortie 
 - `{{env.NOM}}` : variable d'environnement NOM
 - `{{id.output}}` : résultat de l'étape « id » ; autres champs : {{id.returncode}}, {{id.stdout}}, {{id.status}}... selon le type
 - `{{id.champ.cle.0}}` : chemin imbriqué dans un dictionnaire ou une liste (index à partir de 0) ; chemin absent = chaîne vide ; un dictionnaire ou une liste est rendu en JSON compact
+- `{{state.nom}}` : variable d'état déclarée dans `state`
 - `{{nom}}` : variable déclarée dans `inputs`
 
 ## Client MCP : appeler un serveur sans CSAgent (`mcp_tools`, `mcp_call`)

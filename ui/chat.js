@@ -479,12 +479,16 @@ function renderLiveRunCard() {
   const statusLabel = liveRun.stopping ? "Arrêt…" : waiting ? "Attend votre réponse" : "En cours";
   const statusClass = waiting ? "wait" : "running";
 
-  const rowsHtml = steps.map(step => {
+  // les étapes d'un sous-workflow s'affichent sous l'étape qui l'appelle, en retrait
+  // (sans description, le titre vaut l'identifiant complet : la vue simple ne montre jamais un identifiant)
+  const rows = steps.flatMap(step => [step, ...listSubSteps(liveRun, step.id)
+    .map(sub => sub.id.endsWith("/" + sub.label) ? { ...sub, label: sub.id } : sub)]);
+  const rowsHtml = rows.map(step => {
     const state = states[step.id];
     const rowClass = isDone(step) ? "done" : state === "run" ? "active" : state === "err" ? "err" : state === "stop" ? "err" : "pending";
     const mark = state === "ok" ? "✓" : state === "skip" ? "↷" : state === "err" ? "✕" : state === "stop" ? "⏹" : "";
     return html`
-      <li class="sc-step ${rowClass}">
+      <li class="sc-step ${rowClass}" style="margin-left:${(step.depth || 0) * 22}px">
         <span class="sc-ico simple-only">${friendlyStepIcon(step)}</span>
         <span class="tag tag-${step.type} dev-only">${STEP_TYPE_LABELS[step.type] || step.type || "?"}</span>
         <span class="sc-step-main"><span class="simple-only">${friendlyStepTitle(step)}</span><span class="dev-only">${step.label || step.id}</span></span>
@@ -786,6 +790,7 @@ async function renderChatResultBody() {
       <details class="${step.status}" ${step.status === "error" ? "open" : ""}>
         <summary><span class="ri">${icons[step.status] || "·"}</span>
           <span><span class="simple-only">${friendlyStepTitle(step)}</span><span class="dev-only">${step.label || step.id} <small style="color:var(--mute)">${step.id} · ${formatDuration(step.duration)}</small></span></span></summary>
+        ${describeRouteReasons(step).map(text => html`<p style="margin:8px 0">${text}</p>`)}
         ${step.output ? html`<pre>${step.output}</pre>` : html`<pre style="color:var(--mute)">Pas de sortie.</pre>`}
       </details>`);
     container.innerHTML = html`${failure}${steps}`;

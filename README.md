@@ -525,8 +525,8 @@ Des appels indépendants (API, commandes, outils MCP) n'ont pas besoin de s'atte
   message: "{{collecte.paris.output}} / {{collecte.lyon.status_code}}"
 ```
 
-- Une branche est **une seule étape**. `human_approval`, `user_input`, `agent`, `route`, `parallel` et `end` y sont
-  interdits : CSAgent et l'humain ne traitent qu'une demande à la fois.
+- Une branche est **une seule étape**. `human_approval`, `user_input`, `route`, `parallel` et `end` y sont interdits.
+- Une branche peut être un **agent** : voir [Plusieurs agents en même temps](#plusieurs-agents-en-même-temps).
 - Pour enchaîner plusieurs étapes dans une branche, appelez un sous-workflow (`type: workflow`). Il ne doit contenir, à aucun
   niveau, d'étape `human_approval`, `user_input`, `agent` ou `route`.
 - Si une branche échoue, les autres vont jusqu'au bout, puis l'étape est en erreur ; sa sortie dit lesquelles ont échoué.
@@ -536,6 +536,37 @@ Des appels indépendants (API, commandes, outils MCP) n'ont pas besoin de s'atte
 - À la reprise d'un lancement, une étape `parallel` interrompue est refaite en entier.
 
 Exemple complet : `workflows/weather-2.yaml`, qui appelle `workflows/weather-ville.yaml` pour dix villes en même temps.
+
+#### Plusieurs agents en même temps
+
+```yaml
+- id: revue
+  type: parallel
+  continue_on_error: true                       # facultatif : la synthèse se fait même s'il manque un avis
+  branches:
+    securite:   {type: agent, prompt: "Relis {{fichier}} : failles de sécurité."}
+    lenteurs:   {type: agent, prompt: "Relis {{fichier}} : lenteurs."}
+    lisibilite: {type: agent, prompt: "Relis {{fichier}} : clarté du code."}
+- id: synthese
+  type: agent
+  prompt: |
+    Réunis ces avis, du plus grave au moins grave. {{revue.output}}
+    Sécurité : {{revue.securite.output}}
+    Lenteurs : {{revue.lenteurs.output}}
+    Lisibilité : {{revue.lisibilite.output}}
+```
+
+- Chaque branche a son propre CSAgent, lancé pour elle et arrêté dès qu'elle est finie. Il ne connaît que son instruction : ni la
+  conversation du portail, ni les autres branches.
+- Il est **en lecture seule** : il lit les fichiers et le web, mais CSAgent bloque tout ce qui modifie quelque chose. Faites écrire
+  le résultat par une étape suivante. Il faut **CSAgent 0.9.24** ou plus récent.
+- **Trois agents au plus** travaillent en même temps, même avec un `max_workers` plus grand ; les autres attendent leur tour.
+- `output_schema` fonctionne comme ailleurs : `{{revue.securite.data.gravite}}`. `csagent_url` et `csagent_key` sont refusés.
+- Dans le portail et le chat, chaque agent au travail montre sa dernière réflexion et l'outil qu'il utilise.
+- Le journal d'un agent en échec est gardé dans `tmp/agents/`.
+
+Exemple complet : `workflows/revue_parallele.yaml`. Quand s'en servir, et comment écrire les instructions :
+[docs/agents-paralleles.md](docs/agents-paralleles.md).
 
 ### `skip_if`
 
@@ -663,6 +694,7 @@ workflow/
 │   ├── demo_classement.yaml ← classe un ticket (output_schema) puis route sur l'urgence
 │   ├── tri_demandes.yaml    ← aiguille une demande (route) : code, procédure ou humain
 │   ├── weather-2.yaml       ← météo de dix villes interrogées en même temps (parallel)
+│   ├── revue_parallele.yaml ← trois agents relisent un fichier en même temps, puis une synthèse
 │   ├── demo_report.yaml     ← analyse un CSV → rapport markdown
 │   ├── demo_code_review.yaml← inspection + validation humaine + correction
 │   └── dev_fix_tests.yaml   ← tests → CSAgent corrige → re-test → validation → commit

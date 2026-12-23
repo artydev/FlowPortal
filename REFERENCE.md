@@ -110,9 +110,9 @@ Liste les outils d'un serveur MCP déclaré dans mcp.json (sans CSAgent) ; sorti
 Exécute plusieurs étapes indépendantes en même temps ; sortie : un résultat par branche.
 
 - `branches` *(obligatoire)* : étapes à exécuter en même temps : {nom: {type: …, paramètres de ce type}} ; le résultat d'une branche se lit avec {{id.nom.output}}
-- `max_workers` : nombre maximal de branches exécutées en même temps (entier ≥ 1 ; défaut : toutes, 4 au plus)
+- `max_workers` : nombre maximal de branches exécutées en même temps (entier ≥ 1 ; défaut : toutes, 4 au plus) ; jamais plus de 3 agents à la fois
 
-Types interdits dans une branche : `human_approval`, `user_input`, `agent`, `route`, `parallel`, `end`. Un sous-workflow (`workflow`) est permis s'il ne contient aucune étape `human_approval`, `user_input`, `agent` ou `route`.
+Types interdits dans une branche : `human_approval`, `user_input`, `route`, `parallel`, `end`. Une branche `agent` a son propre CSAgent (0.9.24 ou plus récent), en lecture seule ; `csagent_url` et `csagent_key` y sont refusés. Un sous-workflow (`workflow`) est permis s'il ne contient aucune étape `human_approval`, `user_input`, `agent` ou `route`.
 
 ### python
 Exécute un script Python (fichier ou code inline) avec l'interpréteur embarqué : aucun Python à installer.
@@ -210,7 +210,7 @@ Serveur MCP (stdio, JSON-RPC 2.0) qui expose les workflows du dossier `workflows
 | `csflow_status` | `run_id` (facultatif), `wait_seconds` | état du run |
 
 État d'un run : `run_id`, `workflow`, `status` (`running` \| `done` \| `error`), `elapsed_s`, `progress`, `steps[]`
-(`id`, `type`, `status`, `duration`, `returncode`, `output` tronquée), `current_step`, `agent_last_thought`, `next`,
+(`id`, `type`, `status`, `duration`, `returncode`, `output` tronquée, et `last_thought` tant qu'un agent y travaille), `current_step`, `agent_last_thought`, `next`,
 `result`, `error`, `warnings` ; en échec : `failed_step` (`id`, `returncode`, `output` complète).
 
 `workflow` = nom de fichier seul (`demo_report` ou `demo_report.yaml`) ; chemins, `..` et fichiers cachés refusés.

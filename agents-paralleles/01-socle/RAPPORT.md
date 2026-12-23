@@ -67,6 +67,15 @@ cd c:\temp\FlowPortal
 py -m unittest discover -s tests -p "test_*.py"
 ```
 
+## Correctif après la suite sous Windows (2026-12-23)
+
+Sur 710 tests, `test_accord_donne_apres_le_delai_de_silence` a échoué une fois, puis réussi lancé seul. Cause très probable : le
+faux CSAgent de ce test répondait à l'accord sans lire la requête, et Windows peut alors couper la connexion. Aucun autre faux
+serveur de la suite ne faisait cela, et le vrai CSAgent lit toujours la requête : le programme n'est pas en cause.
+
+Le faux CSAgent lit maintenant la requête, le test a une seconde de marge en plus, et un échec afficherait sa vraie raison au lieu
+de « Workflow aborted ». La panne n'a pas été reproduite sous Windows ; provoquée sous Linux, la coupure fait bien échouer l'accord.
+
 ## Suite
 
 Étape 02 : donner à chaque agent son propre processus CSAgent.

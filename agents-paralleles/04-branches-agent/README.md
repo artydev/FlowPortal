@@ -1,6 +1,6 @@
 # 04 · Étape `agent` dans une branche `parallel`
 
-Phase 2 · statut : à faire · dépend de : 01, 02, 03
+Phase 2 · statut : fait · dépend de : 01, 02, 03
 
 ## Objectif
 
@@ -61,7 +61,15 @@ contournerait l'agent dédié. Il avertit si l'étape est dans une boucle sans `
 Les tests existants qui vérifient que `agent` est interdit (`tests/test_parallele.py`, `08-etape-parallele/04-interdits`) sont à
 mettre à jour : c'est le changement voulu.
 
+## Réalisation
+
+- `nodes/parallel_node.py` : `_executer_agent` ouvre l'agent dédié, `prendre` limite à `MAX_AGENTS = 3`. Tests dans
+  `tests/test_agents_paralleles.py` (22).
+- 04.03 : trois est un plafond, même avec un `max_workers` plus grand ; `--check` le signale. Les branches sans agent n'attendent pas.
+- Ajouté au plan : une réponse coupée avant la fin est une erreur, dans une branche comme dans une étape `agent` ordinaire ; à la
+  reprise, une étape interrompue dont les branches ne font que lire, agents compris, est refaite sans demander d'accord.
+
 ## Fini quand
 
-- [ ] tests verts, documentation à jour
-- [ ] essai avec le vrai CSAgent et le vrai modèle, sur le PC
+- [x] tests verts, documentation à jour
+- [x] essai avec le vrai CSAgent et le vrai modèle, sur le PC

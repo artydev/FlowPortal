@@ -77,3 +77,10 @@ function startAgentStatus() {
   refreshAgentStatus();
   setInterval(refreshAgentStatus, 15000);
 }
+
+/** Ce que fait l'agent d'une étape en cours : une ligne par élément, la suite du texte est dans l'infobulle (portail et chat). */
+function renderActivity(liveRun, stepId) {
+  return html`${currentActivity(liveRun, stepId).map(
+    (text) => html`<span class="live-activity" title="${text}">${text}</span>`,
+  )}`;
+}

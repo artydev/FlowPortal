@@ -38,7 +38,9 @@ import threading
 import time
 from urllib.request import urlopen, Request
 from urllib.error   import URLError, HTTPError
+import console
 import sortie_structuree
+from console import ecrire as print      # dans une branche parallel, chaque ligne dit de quelle branche elle vient
 from . import register
 
 # ── defaults (match start_agent scripts) ──────────────────────────────────────
@@ -368,7 +370,10 @@ def _echange(params: dict, prompt: str) -> dict:
     awaiting   = [False]            # True while waiting for a human answer
     stop_idle  = threading.Event()
 
+    branche = getattr(console.fil, "branche", None)
+
     def _idle_watch():
+        console.fil.branche = branche             # ce fil écrit au nom de la même branche
         while not stop_idle.wait(IDLE_NOTICE_EVERY):
             silent = int(time.time() - last_event[0])
             if not awaiting[0] and silent >= IDLE_NOTICE_EVERY:
@@ -477,9 +482,9 @@ def _echange(params: dict, prompt: str) -> dict:
 
         if cancel is not None and cancel.is_set():               # flux coupé par l'arrêt, pas par CSAgent
             return stopped
-        # Stream closed without a "done" event
-        final = thoughts[-1] if thoughts else ""
-        return {"output": final, "thoughts": "\n".join(thoughts), "status": "ok"}
+        # CSAgent finit toujours par « done » ou « error » : sans eux, la réponse est incomplète (processus tué, plantage)
+        return {"output": "CSAgent a coupé la connexion avant la fin de sa réponse.", "thoughts": "\n".join(thoughts),
+                "status": "error"}
 
     except (TimeoutError, socket.timeout):
         if cancel is not None and cancel.is_set():

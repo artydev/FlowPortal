@@ -491,7 +491,7 @@ function renderLiveRunCard() {
       <li class="sc-step ${rowClass}" style="margin-left:${(step.depth || 0) * 22}px">
         <span class="sc-ico simple-only">${friendlyStepIcon(step)}</span>
         <span class="tag tag-${step.type} dev-only">${STEP_TYPE_LABELS[step.type] || step.type || "?"}</span>
-        <span class="sc-step-main"><span class="simple-only">${friendlyStepTitle(step)}</span><span class="dev-only">${step.label || step.id}</span></span>
+        <span class="sc-step-main"><span class="simple-only">${friendlyStepTitle(step)}</span><span class="dev-only">${step.label || step.id}</span>${renderActivity(liveRun, step.id)}</span>
         <small class="dev-only" style="color:var(--mute);font-family:var(--font-mono)">${step.id}</small>
         <span class="sc-check">${mark}</span>
       </li>`;

@@ -1,6 +1,6 @@
 # 03 · Agents en lecture seule
 
-Phase 1 · statut : codé et testé, reste l'essai sur le PC · dépend de : rien · **touche aussi le dépôt CSAgent**
+Phase 1 · statut : fait · dépend de : rien · **touche aussi le dépôt CSAgent**
 
 ## Objectif
 
@@ -54,5 +54,5 @@ l'extérieur.
 
 ## Fini quand
 
-- [ ] une nouvelle version de CSAgent est publiée avec l'option
-- [ ] un vrai agent à qui l'on demande d'écrire un fichier n'y arrive pas : `essai_lecture_seule.py`
+- [x] une nouvelle version de CSAgent est publiée avec l'option
+- [x] un vrai agent à qui l'on demande d'écrire un fichier n'y arrive pas : `essai_lecture_seule.py`

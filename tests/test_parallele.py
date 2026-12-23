@@ -205,7 +205,7 @@ class ControleTests(Base):
         return niveau, message
 
     def test_types_interdits(self):
-        for t in ("human_approval", "user_input", "agent", "route", "parallel", "end"):
+        for t in ("human_approval", "user_input", "route", "parallel", "end"):
             with self.subTest(t):
                 niveau, message = self.une({"a": f"type: {t}"})
                 self.assertEqual(niveau, "error")
@@ -240,7 +240,7 @@ class ControleTests(Base):
                 self.assertEqual([n for n, _, _ in issues], ["error"])
 
     def test_ligne_de_la_branche(self):
-        self.assertEqual([ligne for _, ligne, _ in schema.check(etape({"a": dire("x"), "b": "type: agent"}))], [7])
+        self.assertEqual([ligne for _, ligne, _ in schema.check(etape({"a": dire("x"), "b": "type: route"}))], [7])
 
     def test_resultat_d_une_autre_branche(self):
         niveau, message = self.une({"a": dire("x"), "b": "type: log, message: \"{{p.a.output}}\""})
@@ -248,13 +248,15 @@ class ControleTests(Base):
         self.assertIn("ne voit pas le résultat des autres", message)
 
     def test_messages_pour_non_techniciens(self):
-        self.assertIn("étape à part", friendly.friendly_problem(self.une({"a": "type: agent"})[1]))
+        self.assertIn("étape à part", friendly.friendly_problem(self.une({"a": "type: route"})[1]))
         self.assertIn("en même temps", friendly.friendly_problem(self.une({"a": "type: http_get"})[1]))
 
     def test_schema_json(self):
         variante = next(v for v in schema.json_schema()["properties"]["steps"]["items"]["oneOf"] if v["title"] == "parallel")
         permises = {v["title"]: v for v in variante["properties"]["branches"]["additionalProperties"]["oneOf"]}
-        self.assertNotIn("agent", permises)
+        self.assertNotIn("route", permises)
+        self.assertEqual(set(permises["agent"]["properties"]),      # ni csagent_url ni csagent_key : l'agent est dédié
+                         {"type", "description", "prompt", "timeout", "auto_confirm", "output_schema"})
         self.assertEqual(set(permises["http_get"]["properties"]), {"type", "description", "url", "headers", "timeout"})
         self.assertEqual(permises["http_get"]["required"], ["type", "url"])
 

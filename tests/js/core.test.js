@@ -615,6 +615,42 @@ test("étape parallel : branches en cours ensemble, toutes arrêtées avec le la
   assert.deepEqual(core.groupByBranch(flat).map((steps) => steps.map((step) => step.id)), [["p/a", "p/a/x"], ["p/b"]]);
 });
 
+test("agents en parallèle : une réflexion ne change que sa branche", () => {
+  let run = deepFreeze(core.createLiveRun("p.yaml"));
+  const apply = (event) => (run = deepFreeze(core.reduceLiveRunEvent(run, event)));
+  const seen = () => ["p/a", "p/b", "p/c"].map((id) => core.currentActivity(run, id));
+  apply({ type: "step_start", step_id: "p" });
+  apply({ type: "branches_start", step_id: "p", steps: ["a", "b", "c"].map((id) => ({ id, type: "agent" })) });
+  for (const id of ["p/a", "p/b", "p/c"]) apply({ type: "step_start", step_id: id, parent: "p" });
+  assert.deepEqual(seen(), [[], [], []]);
+  apply({ type: "agent_thought", step_id: "p/a", parent: "p", data: "  je lis\n le fichier " });
+  apply({ type: "agent_call", step_id: "p/b", parent: "p", data: { n: "read_file", a: '{"path":"app.py"}' } });
+  assert.deepEqual(seen(), [["je lis le fichier"], ["🔧 read_file · app.py"], []]);
+  // la réflexion et l'outil arrivent ensemble : on voit les deux, puis la réflexion suivante seule
+  apply({ type: "agent_call", step_id: "p/a", parent: "p", data: { n: "tree", a: "{}" } });
+  assert.deepEqual(seen()[0], ["je lis le fichier", "🔧 tree"]);
+  apply({ type: "agent_thought", step_id: "p/a", parent: "p", data: "je conclus" });
+  assert.deepEqual(seen()[0], ["je conclus"]);
+  apply({ type: "agent_result", step_id: "p/b", parent: "p", data: { ok: true, output: "…" } });
+  assert.deepEqual(seen()[1], ["🔧 read_file · app.py"]); // l'outil reste affiché jusqu'à la réflexion suivante
+  apply({ type: "step_done", step_id: "p/a", parent: "p" });
+  assert.deepEqual(seen(), [[], ["🔧 read_file · app.py"], []]);
+  apply({ type: "step_start", step_id: "p/a", parent: "p" }); // nouveau passage : rien de l'ancien
+  assert.deepEqual(seen()[0], []);
+  apply({ type: "workflow_cancelled", step_id: "p" });
+  assert.deepEqual(seen(), [[], [], []]);
+});
+
+test("describeAgentEvent : une ligne, quel que soit l'événement", () => {
+  const call = (a) => core.describeAgentEvent({ type: "agent_call", data: { n: "search_files", a } });
+  assert.equal(call('{"path":".","pattern":"TODO"}'), "🔧 search_files · TODO");
+  assert.equal(call({ path: "ui" }), "🔧 search_files · ui");
+  for (const args of ["{coupé", "null", "", undefined, "{}"]) assert.equal(call(args), "🔧 search_files");
+  assert.equal(core.describeAgentEvent({ type: "agent_thought", data: "x".repeat(900) }).length, 500);
+  assert.equal(core.describeAgentEvent({ type: "agent_warning", data: "⏳ en attente" }), "⏳ en attente");
+  for (const type of ["agent_result", "agent_model", "agent_call"]) assert.equal(core.describeAgentEvent({ type }), "");
+});
+
 test("findFailedStep descend jusqu'à l'étape du sous-workflow", () => {
   const casse = { id: "a/b", status: "error" };
   assert.equal(core.findFailedStep([{ id: "a", status: "error", children: [{ id: "a/x", status: "ok" }, casse] }]), casse);

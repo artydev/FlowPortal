@@ -270,7 +270,7 @@ function validateFilename(
 /* ── Lancement en cours (liveRun) ──────────────────────────────────────── */
 /*
  * Forme d'un lancement :
- *   { filename, running, stopping, stepStates: {idÉtape: état}, warnings: [],
+ *   { filename, running, stopping, stepStates: {idÉtape: état}, activities: {idÉtape: {thought, action}}, warnings: [],
  *     gate, runId, waitingStepId, renderedGate }
  *   états d'étape : run | ok | err | wait | skip | stop
  *   gate : null | { kind: "approval", message }
@@ -376,6 +376,46 @@ function findFailedStep(steps) {
   return failed && (findFailedStep(failed.children) || failed);
 }
 
+/** Paramètres d'un outil de CSAgent qui disent sur quoi il travaille, du plus parlant au moins parlant. */
+const TOOL_TARGET_KEYS = ["pattern", "query", "url", "path", "file", "cmd", "command", "name"];
+
+/**
+ * Texte d'un événement d'agent, sur une ligne : sa réflexion, l'outil qu'il utilise, ou un avertissement
+ * (« en attente depuis 30s ») ; "" pour les autres événements.
+ */
+function describeAgentEvent(event) {
+  const oneLine = (text) => String(text).replace(/\s+/g, " ").trim().slice(0, 500);
+  if (event.type == "agent_thought" || event.type == "agent_warning")
+    return oneLine(agentDataToText(event.data));
+  if (event.type != "agent_call" || !event.data || !event.data.n) return "";
+  let args = event.data.a;
+  try {
+    if (typeof args == "string") args = JSON.parse(args);
+  } catch {
+    args = null;
+  }
+  const key = TOOL_TARGET_KEYS.find((name) => args && args[name]);
+  return oneLine(`🔧 ${event.data.n}${key ? ` · ${args[key]}` : ""}`);
+}
+
+/**
+ * Activité d'un agent après un événement : { thought, action }. CSAgent envoie une réflexion et l'outil qui la suit au
+ * même instant : l'outil ne remplace donc pas la réflexion, mais une nouvelle réflexion efface l'outil précédent.
+ */
+function nextActivity(activity, event) {
+  const text = describeAgentEvent(event);
+  if (!text) return activity;
+  return event.type == "agent_thought"
+    ? { thought: text, action: "" }
+    : { thought: "", ...activity, action: text };
+}
+
+/** Ce que fait un agent encore au travail : sa dernière réflexion, puis son outil ; [] si l'étape n'est plus en cours. */
+function currentActivity(liveRun, stepId) {
+  const activity = liveRun.stepStates[stepId] == "run" && (liveRun.activities || {})[stepId];
+  return activity ? [activity.thought, activity.action].filter(Boolean) : [];
+}
+
 /**
  * Applique un événement du moteur à un lancement. Renvoie le même objet si le
  * lancement n'est pas en cours ou si l'événement est inconnu.
@@ -390,7 +430,13 @@ function reduceLiveRunEvent(liveRun, event) {
   });
   switch (event.type) {
     case "step_start":
-      return withStep("run");
+      return { ...withStep("run"), activities: { ...liveRun.activities, [stepId]: null } };
+    case "agent_thought":
+    case "agent_call":
+    case "agent_warning": {
+      const activities = liveRun.activities || {};
+      return { ...liveRun, activities: { ...activities, [stepId]: nextActivity(activities[stepId], event) } };
+    }
     case "step_done":
       return withStep("ok");
     case "step_error":
@@ -927,6 +973,8 @@ if (typeof module !== "undefined" && module.exports)
     validateFilename,
     createLiveRun,
     reduceLiveRunEvent,
+    describeAgentEvent,
+    currentActivity,
     listSubSteps,
     groupByBranch,
     findFailedStep,

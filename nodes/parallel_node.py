@@ -11,21 +11,29 @@ Step YAML:
       type: log
       message: "{{collecte.paris.output}} / {{collecte.lyon.output}}"
 
+Une branche `agent` a son propre CSAgent, lancé pour elle, en lecture seule, et arrêté dès qu'elle est finie
+(agents_dedies.py) ; le CSAgent principal du portail ne sert pas.
+
 Seuls les nœuds tournent dans des fils à part. La préparation des paramètres, les événements et l'affichage restent
 dans le fil du moteur : l'interface et l'historique ne reçoivent jamais deux événements à la fois.
 """
 
+import http.client
 import queue
 import threading
 import time
+from pathlib import Path
 
 import console
 
 from . import register
 
 MAX_SIMULTANEES = 4     # branches en même temps quand `max_workers` est absent
-# Un seul échange à la fois avec l'humain ou CSAgent : interdits dans une branche, et dans le sous-workflow qu'elle appelle.
-TYPES_EXCLUSIFS = ("human_approval", "user_input", "agent", "route")
+MAX_AGENTS = 3          # agents en même temps, quel que soit `max_workers` (décision A3) : un processus et des appels au modèle chacun
+# Un seul échange à la fois avec l'humain ou le CSAgent principal : interdits dans une branche.
+TYPES_EXCLUSIFS = ("human_approval", "user_input", "route")
+# Dans le sous-workflow qu'elle appelle, `agent` l'est aussi : il utiliserait le CSAgent principal (décision A5).
+TYPES_EXCLUSIFS_SOUS_WORKFLOW = (*TYPES_EXCLUSIFS, "agent")
 TYPES_INTERDITS = (*TYPES_EXCLUSIFS, "parallel", "end")
 NOMS_RESERVES = ("output", "status", "returncode", "visits")      # champs de l'étape elle-même
 
@@ -54,9 +62,32 @@ def _executer(moteur, branche: dict, params: dict) -> dict:
         refus = moteur.refus_branche(branche)
         if refus:
             return {"output": refus, "status": "error"}
+        if branche["type"] == "agent":
+            return _executer_agent(moteur, branche, params)
         return moteur.executer(branche, params)
     except Exception as exc:                      # url invalide, délai dépassé… : les autres branches continuent
         return {"output": f"{type(exc).__name__} : {exc}", "status": "error"}
+
+
+def _executer_agent(moteur, branche: dict, params: dict) -> dict:
+    """Pose la question à un CSAgent neuf, en lecture seule. Il travaille dans le dossier courant, celui des chemins relatifs
+    du workflow (app.py s'y place) ; csagent est aussi cherché parmi les fichiers livrés avec le programme."""
+    from agents_dedies import AgentIndisponible, agent_dedie      # ici : ce module importe le paquet nodes
+    arret = params["_cancel"]
+    try:
+        with agent_dedie(Path.cwd(), Path(__file__).resolve().parent.parent, lecture_seule=True, cancel=arret) as agent:
+            try:
+                # En lecture seule, CSAgent refuse au lieu de demander un accord. S'il en demandait un, personne ne le verrait.
+                resultat = moteur.executer(branche, {**params, "csagent_url": agent.url, "csagent_key": agent.cle,
+                                                     "_wait_approval": lambda: "rejected"})
+            except (OSError, http.client.HTTPException) as exc:      # connexion coupée net : voir panne_en_cours
+                resultat = {"output": f"{type(exc).__name__} : {exc}", "status": "error"}
+            if resultat.get("status") == "error" and not arret.is_set():
+                agent.echec = True                # son journal est gardé
+                resultat["output"] = agent.panne_en_cours() or resultat["output"]
+            return resultat
+    except AgentIndisponible as exc:              # le message se suffit : il dit pourquoi et quoi faire
+        return {"output": str(exc), "status": "error"}
 
 
 def _resume(resultats: dict) -> str:
@@ -72,7 +103,8 @@ def _resume(resultats: dict) -> str:
 @register("parallel", summary="Exécute plusieurs étapes indépendantes en même temps ; sortie : un résultat par branche.", params={
     "branches":    ("étapes à exécuter en même temps : {nom: {type: …, paramètres de ce type}} ; le résultat d'une branche "
                     "se lit avec {{id.nom.output}}", True),
-    "max_workers": ("nombre maximal de branches exécutées en même temps (entier ≥ 1 ; défaut : toutes, 4 au plus)", False),
+    "max_workers": ("nombre maximal de branches exécutées en même temps (entier ≥ 1 ; défaut : toutes, 4 au plus) ; "
+                    "jamais plus de 3 agents à la fois", False),
 })
 def parallel(params: dict) -> dict:
     """
@@ -84,25 +116,47 @@ def parallel(params: dict) -> dict:
     moteur, sid, branches = params["_engine"], params["_step_id"], params["branches"]
     arret = _Arret(params.get("_cancel"))
     moteur.annoncer_branches(sid, etapes_des_branches({"type": "parallel", "branches": branches}))
-    a_faire, nouvelles = queue.SimpleQueue(), queue.SimpleQueue()
+    a_faire, nouvelles = [], queue.SimpleQueue()
+    verrou, agents = threading.Lock(), [0]        # verrou de a_faire et du nombre d'agents en cours
+
+    def situer(branche_id: str):
+        """Rappel d'une branche : confie ses événements au fil du moteur, au nom de la branche."""
+        return lambda ev: nouvelles.put(("evenement", None, {**ev, "step_id": branche_id, "parent": sid}, 0))
+
     for nom, branche in branches.items():
         prets = {**moteur.parametres(branche, f"{sid}/{nom}"), "_cancel": arret,
                  "_emettre": lambda ev: nouvelles.put(("evenement", None, ev, 0))}      # sous-workflow
-        prets.pop("_callback", None)              # il appellerait l'interface depuis le fil de la branche
-        a_faire.put((nom, branche, prets))
+        if "_callback" in prets:                  # réflexions d'un agent ; sans interface, elles vont dans la console
+            prets["_callback"] = situer(f"{sid}/{nom}")
+        a_faire.append((nom, branche, prets))
+
+    def prendre():
+        """Prochaine branche à exécuter, ou None. Quand MAX_AGENTS agents travaillent, les branches `agent` sont passées : le fil
+        qui finira l'un d'eux reviendra les prendre."""
+        with verrou:
+            for i, (_, branche, _) in enumerate(a_faire):
+                if branche["type"] != "agent":
+                    return a_faire.pop(i)
+                if agents[0] < MAX_AGENTS:
+                    agents[0] += 1
+                    return a_faire.pop(i)
+        return None
 
     def travailler():
         """Fil d'exécution : prend les branches une à une, et signale chaque début et chaque fin au moteur."""
         try:
             while not arret.is_set():
-                try:
-                    nom, branche, prets = a_faire.get_nowait()
-                except queue.Empty:
+                suivante = prendre()
+                if suivante is None:
                     return
+                nom, branche, prets = suivante
                 nouvelles.put(("debut", nom, None, 0))
                 console.fil.branche = prets["_step_id"]
                 t0 = time.time()
                 resultat = _executer(moteur, branche, prets)
+                if branche["type"] == "agent":
+                    with verrou:
+                        agents[0] -= 1
                 nouvelles.put(("fin", nom, resultat, round(time.time() - t0, 1)))
         finally:
             nouvelles.put(("fil termine", None, None, 0))

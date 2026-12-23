@@ -440,12 +440,13 @@ Sorties : `{{id.<branche>.output}}` et tous les champs du type de la branche (`{
     type: log
     message: "{{collecte.meteo.output}} / {{collecte.ventes.stdout}}"
 ```
-- Interdits dans une branche : `human_approval`, `user_input`, `agent`, `route`, `parallel`, `end`.
+- Interdits dans une branche : `human_approval`, `user_input`, `route`, `parallel`, `end`.
+- `agent` est permis (`prompt`, `timeout`, `output_schema`, jamais `csagent_url` ni `csagent_key`) : chaque branche a son propre CSAgent, **en lecture seule**. Il ne peut écrire aucun fichier ni lancer de commande, et ne voit que son instruction : donne-lui tout le contexte utile. Fais réunir ou enregistrer les réponses par une étape suivante. Trois agents au plus travaillent en même temps.
 - Pour enchaîner plusieurs étapes dans une branche, appelle un sous-workflow (`type: workflow`, 5.14) ; il ne doit contenir, à aucun niveau, d'étape `human_approval`, `user_input`, `agent` ou `route`.
 - `skip_if`, `next`, `set`, `continue_on_error`… se mettent sur l'étape `parallel`, jamais dans une branche.
 - Une branche ne voit pas le résultat des autres : ce qui en dépend va dans une étape suivante. Deux branches n'écrivent jamais le même fichier.
 - Si une branche échoue, les autres vont au bout, puis l'étape est en erreur. Avec `continue_on_error: true`, teste `{{collecte.meteo.status}}`.
-- Utilise-la pour des **attentes** (réseau, commandes lentes), pas pour de petits calculs.
+- Utilise-la pour des **attentes** (réseau, commandes lentes, avis de plusieurs agents), pas pour de petits calculs.
 
 ## 6. Environnement et chemins
 
@@ -628,6 +629,7 @@ Dans VS Code, ajoute en première ligne : `# yaml-language-server: $schema=../cs
 | `demo_classement.yaml` | `agent` avec `output_schema` → `next_if` sur `analyse.data.urgence` |
 | `tri_demandes.yaml` | `route` : CSAgent aiguille une demande vers le code, une procédure ou un humain |
 | `weather-2.yaml` | `parallel` : dix branches qui appellent `weather-ville.yaml` en même temps (`max_workers: 5`) avec des `inputs` différents |
+| `revue_parallele.yaml` | `parallel` : trois branches `agent` relisent un fichier (sécurité, performance, lisibilité), puis un `agent` fait la synthèse et `file_write` l'enregistre |
 | `weather-ville.yaml` | sous-workflow d'une ville : requête puis fichier écrit |
 | `demo_code_review.yaml` | revue de code par l'agent |
 | `dev_fix_tests.yaml` | boucle développeur : tests → correction par CSAgent → retest → diff → validation → commit ou rollback |

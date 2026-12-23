@@ -1,6 +1,6 @@
 # 07.05 · Masquage des secrets
 
-Étape : [07 · Sauvegarde et reprise d'un lancement](../README.md) · statut : à faire
+Étape : [07 · Sauvegarde et reprise d'un lancement](../README.md) · statut : fait
 
 ## Objectif
 
@@ -28,4 +28,16 @@ python evolution-graphe/lancer_tests.py 07-reprise/05-secrets
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-23)
+
+- `_SECRET_NAME` et `mask()` passent de `portal.py` au nouveau module `masquage.py`, utilisé aussi par `sauvegarde.py`.
+- **Conséquence pour une reprise** : `{{env.MA_CLE}}` est relu dans l'environnement, donc intact. En revanche, une étape
+  qui reprend le **résultat** d'une étape faite (`{{a.output}}`) où se trouvait la clé reçoit `***`. La reprise
+  l'annonce par un avertissement qui nomme ces étapes.
+- Une entrée du workflow au nom secret (`api_key`…) n'est jamais écrite. Si elle a gardé la valeur du YAML, elle y est
+  relue. Si elle a été saisie au lancement, la reprise est refusée : il faut relancer.
+- `PWD` et `OLDPWD` ne sont plus pris pour des mots de passe : c'est le dossier courant sous Linux, et le masquer
+  aurait cassé les chemins d'un lancement repris (il était aussi masqué dans l'historique).
+- 8 tests ajoutés (`tests/test_reprise.py`, classe `SecretsTests`).

@@ -30,6 +30,22 @@ Un seul workflow s'exécute à la fois. Le bouton **Arrêter** interrompt tout d
 (HTTP, MCP…) se terminent d'abord, puis le workflow s'arrête. Le lancement est enregistré avec le statut « Arrêté ».
 Une étape CSAgent arrêtée coupe seulement la connexion du portail : le worker CSAgent peut poursuivre son travail de son côté. L'historique est écrit dans `runs.jsonl`, à côté de l'exécutable (200 lancements au plus ;
 les valeurs des variables d'environnement qui ressemblent à des secrets, comme `GOAL_API_KEY`, y sont masquées).
+
+**Reprendre** un lancement arrêté, en erreur ou interrompu (portail fermé, plantage) : ouvrez-le dans l'historique, où il
+porte la mention « à reprendre ». Il repart de l'étape où il s'est arrêté, sans refaire les précédentes. Le portail tient
+pour cela un état à jour dans `sauvegardes/<run_id>/state.json`, effacé quand le lancement se termine
+(les 50 plus récents sont gardés).
+
+- Le workflow ne doit pas avoir changé depuis ; sinon, relancez-le. Les sous-workflows ne sont pas vérifiés.
+- Une étape à effet de bord (`shell`, `python`, `http_post`, `file_write`, `mcp_call`, `agent`) interrompue ou en échec
+  n'est rejouée qu'après confirmation (**Reprendre quand même**) : elle a pu agir en partie.
+- Un sous-workflow interrompu est rejoué depuis son début.
+- Une validation ou une saisie restée sans réponse (10 minutes) n'est pas un refus : le lancement s'arrête sur cette étape
+  et peut être repris plus tard, même le lendemain.
+- Les valeurs secrètes (variables d'environnement, entrées comme `api_key`) sont masquées dans la sauvegarde.
+  `{{env.NOM}}` est relu à la reprise, mais le résultat d'une étape déjà faite qui contenait la clé vaut `***`. Une entrée
+  secrète saisie au lancement empêche la reprise.
+
 Depuis le portail, l'édition d'un workflow est validée par le moteur avant l'écriture, et l'ancienne version est gardée en `.bak`.
 Une étape `user_input` avec `voice: true` propose le bouton **Dicter** (prise de note vocale) : le navigateur enregistre,
 CSAgent transcrit (worker `--api` démarré, comme dans l'interface classique), et le texte s'ajoute à la zone de saisie pour être relu et corrigé avant validation.
@@ -582,6 +598,8 @@ workflow/
 ├── mcp_server.py            ← serveur MCP (stdio) : CSAgent lance et suit les workflows
 ├── sortie_structuree.py     ← réponse JSON vérifiée d'un agent (output_schema)
 ├── etat.py                  ← variables d'état (state, set) : types, conversions, règles de fusion
+├── sauvegarde.py            ← état d'un lancement (state.json) et règles de reprise
+├── masquage.py              ← valeurs secrètes remplacées par *** (historique, sauvegardes)
 ├── schema.py                ← vocabulaire du YAML : validation, aide, schéma JSON
 ├── csflow.schema.json       ← schéma pour l'autocomplétion VS Code (généré)
 ├── REFERENCE.md             ← liste des types et paramètres (générée)

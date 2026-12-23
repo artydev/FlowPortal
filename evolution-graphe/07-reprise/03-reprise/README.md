@@ -1,6 +1,6 @@
 # 07.03 · Reprise depuis l'étape suivante
 
-Étape : [07 · Sauvegarde et reprise d'un lancement](../README.md) · statut : à faire
+Étape : [07 · Sauvegarde et reprise d'un lancement](../README.md) · statut : fait
 
 ## Objectif
 
@@ -28,4 +28,13 @@ python evolution-graphe/lancer_tests.py 07-reprise/03-reprise
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-23)
+
+- `ctx`, `step_num` et `visits` sont restaurés. Les entrées sont celles de la sauvegarde.
+- `workflow_start` porte `run_id`, et `resumed: true` pour une reprise.
+- Un verrou (`<run_id>/verrou`, classe `sauvegarde.Verrou`) est tenu pendant l'exécution : une deuxième fenêtre du
+  portail ne peut pas reprendre un lancement qui tourne. Le système le lève tout seul si le programme est tué.
+- Refus expliqué, sans exécuter d'étape : pas de sauvegarde, sauvegarde abîmée, lancement terminé ou encore en cours.
+- 11 tests ajoutés (`tests/test_reprise.py`, classe `RepriseTests`). L'un tue un programme pendant l'étape b, puis reprend.

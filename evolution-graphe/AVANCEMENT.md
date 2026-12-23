@@ -59,7 +59,7 @@ flowchart LR
 | 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 6/6 | 13 | fait |
 | 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 6/6 | 15 | fait |
 | 06 | [Étape route : le LLM choisit parmi des branches déclarées](06-etape-route/README.md) | P8 | Phase 2 | 02, 03 | 5/5 | 10 | fait |
-| 07 | [Sauvegarde et reprise d'un lancement](07-reprise/README.md) | P4 | Phase 3 | 00, 01, 05 | 0/8 | 10 | à faire |
+| 07 | [Sauvegarde et reprise d'un lancement](07-reprise/README.md) | P4 | Phase 3 | 00, 01, 05 | 8/8 | 10 | fait |
 | 08 | [Étape parallel](08-etape-parallele/README.md) | P5 | Phase 3 | 00 | 0/7 | 10 | à faire |
 
 Statuts : à faire · en cours · fait · reporté.
@@ -161,14 +161,14 @@ Un routeur piloté par le LLM, sans texte libre : l'étape `route` pose une ques
 
 Ne plus tout relancer après un plantage, une fermeture du portail ou une validation humaine qui attend jusqu'au lendemain. Après chaque étape, le moteur écrit l'état du lancement (`state.json`) ; un lancement « Arrêté » ou en erreur peut repartir de l'étape suivante, à condition que le YAML n'ait pas changé.
 
-- [ ] [07.01 Écriture de state.json](07-reprise/01-ecriture/README.md) · 3 tests
-- [ ] [07.02 Mise à jour après chaque étape](07-reprise/02-apres-chaque-etape/README.md) · 1 tests
-- [ ] [07.03 Reprise depuis l'étape suivante](07-reprise/03-reprise/README.md) · 1 tests
-- [ ] [07.04 Refus si le YAML a changé](07-reprise/04-yaml-modifie/README.md) · 1 tests
-- [ ] [07.05 Masquage des secrets](07-reprise/05-secrets/README.md) · 1 tests
-- [ ] [07.06 Étapes non rejouables](07-reprise/06-non-rejouables/README.md) · 2 tests
-- [ ] [07.07 Bouton Reprendre dans le portail](07-reprise/07-portail/README.md) · manuel
-- [ ] [07.08 Purge des anciennes sauvegardes](07-reprise/08-purge/README.md) · 1 tests
+- [x] [07.01 Écriture de state.json](07-reprise/01-ecriture/README.md) · 3 tests
+- [x] [07.02 Mise à jour après chaque étape](07-reprise/02-apres-chaque-etape/README.md) · 1 tests
+- [x] [07.03 Reprise depuis l'étape suivante](07-reprise/03-reprise/README.md) · 1 tests
+- [x] [07.04 Refus si le YAML a changé](07-reprise/04-yaml-modifie/README.md) · 1 tests
+- [x] [07.05 Masquage des secrets](07-reprise/05-secrets/README.md) · 1 tests
+- [x] [07.06 Étapes non rejouables](07-reprise/06-non-rejouables/README.md) · 2 tests
+- [x] [07.07 Bouton Reprendre dans le portail](07-reprise/07-portail/README.md) · manuel
+- [x] [07.08 Purge des anciennes sauvegardes](07-reprise/08-purge/README.md) · 1 tests
 
 ### 08 · Étape parallel (P5)
 
@@ -204,8 +204,8 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | D4 | Nombre de relances d'une sortie structurée invalide (proposition : 1) | 02.05 | 1, constante `MAX_RELANCES` (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
 | D5 | Rendu de la vue graphe : SVG écrit à la main ou bibliothèque embarquée hors ligne ? | 03.05 | SVG écrit à la main, disposition isolée dans `ui/graph-layout.js` pour pouvoir passer à dagre (validé par Artydev) | 2026-12-22 |
 | D6 | Profondeur maximale des sous-workflows (proposition : 3) | 04.04 | 3 niveaux sous le workflow principal, constante `MAX_PROFONDEUR` (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
-| D7 | Types d'étapes non rejouables lors d'une reprise | 07.06 | | |
-| D8 | Nombre de sauvegardes gardées (proposition : 50) | 07.08 | | |
+| D7 | Types d'étapes non rejouables lors d'une reprise | 07.06 | `shell`, `python`, `http_post`, `file_write`, `mcp_call`, `agent`, et tout sous-workflow qui en contient une ; constante `NON_REJOUABLES` (retenu par défaut, à confirmer par l'équipe) | 2026-12-23 |
+| D8 | Nombre de sauvegardes gardées (proposition : 50) | 07.08 | 50, constante `GARDER` (retenu par défaut, à confirmer par l'équipe) | 2026-12-23 |
 | D9 | L'étape `parallel` est-elle utile pour nos workflows actuels, ou reportée ? | 08 | | |
 
 ## Journal d'avancement
@@ -256,6 +256,16 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 06.04 | `schema.check()` contrôle `question`, `choices` et `default` (`_verifier_route`), messages dans `friendly.py`, `csflow.schema.json`, README, REFERENCE et CSFLOW_LLM_GUIDE à jour. `workflows/tri_demandes.yaml` ajouté ; l'exemple du dossier avait une étape `user_input` sans `prompt`, corrigé. 6 tests ajoutés. | Claude |
 | 2026-12-22 | 06.05 | `schema.aretes()` : une arête `route` par choix, libellée par sa description ; forme « décision ». Raison de chaque choix gardée dans l'historique (`routes`) et affichée au survol de la flèche et dans le détail de l'étape. Une `route` dans une boucle sans limite est signalée comme un `agent`. 4 tests Python et 1 test JavaScript ajoutés, rendu vérifié dans Chromium. | Claude |
 | 2026-12-22 | 06 | Étape terminée : 10/10 dans `lancer_tests.py 06-etape-route`, 572/572 dans la suite existante, 38/38 en JavaScript, `engine.py --check` sans erreur sur les 38 workflows. Non essayé avec le vrai CSAgent. Rapport : [06-etape-route/RAPPORT.md](06-etape-route/RAPPORT.md). | Claude |
+| 2026-12-23 | 07.01 | Nouveau module `sauvegarde.py` (écriture atomique, lecture) et paramètre `checkpoint_dir` de `WorkflowEngine` : `state.json` est écrit après chaque étape. `run_id` a un suffixe aléatoire. 7 tests dans le nouveau fichier `tests/test_reprise.py`. | Claude |
+| 2026-12-23 | 07.02 | Point de reprise écrit au démarrage de chaque étape (`en_cours`) puis avant `step_done`. Une étape en erreur ou interrompue reste à faire. 9 tests ajoutés. | Claude |
+| 2026-12-23 | 07.03 | `resume_from` : le moteur recharge l'état et repart de l'étape suivante, avec le même `run_id` (`workflow_start` porte `resumed: true`). Un verrou du système empêche deux exécutions du même lancement. 11 tests ajoutés, dont un programme tué en pleine étape. | Claude |
+| 2026-12-23 | 07.04 | Reprise refusée si le YAML a changé, avant tout autre contrôle du fichier. 3 tests ajoutés. | Claude |
+| 2026-12-23 | 07.05 | Nouveau module `masquage.py`, commun à l'historique et aux sauvegardes : les valeurs secrètes de `ctx` deviennent `***`. Une entrée secrète saisie n'est pas écrite, et la reprise est alors refusée. 8 tests ajoutés. | Claude |
+| 2026-12-23 | 07.06 | Une étape à effet de bord interrompue ou en échec (`shell`, `python`, `http_post`, `file_write`, `mcp_call`, `agent`, ou sous-workflow qui en contient une) n'est rejouée qu'avec `resume_force` (D7, liste par défaut). 5 tests ajoutés. | Claude |
+| 2026-12-23 | 07.07 | Bouton **Reprendre** dans le résultat d'un lancement et dans son bilan, avec confirmation pour une étape à effet de bord. Un lancement coupé par la fermeture du portail est ajouté à l'historique à la réouverture. Une validation sans réponse n'est plus un refus. 13 tests Python et 2 tests JavaScript ajoutés, parcours vérifié dans Chromium. | Claude |
+| 2026-12-23 | 07.08 | `sauvegarde.purger()`, appelée au démarrage du portail : les 50 sauvegardes les plus récentes sont gardées (D8). 3 tests ajoutés. | Claude |
+| 2026-12-23 | 07 | Étape terminée : 10/10 dans `lancer_tests.py 07-reprise`, 631/631 dans la suite existante, 40/40 en JavaScript, `engine.py --check` sans erreur sur les 38 workflows. Parcours vérifié dans Chromium, portail tué puis rouvert. Non essayé sous Windows. Rapport : [07-reprise/RAPPORT.md](07-reprise/RAPPORT.md). | Claude |
+| 2026-12-23 | 07 | Correctif Windows : `state.json` occupé par un autre programme (« Accès refusé », 1 erreur sur 631 dans la suite lancée sous Windows). Écriture, effacement et lecture réessaient un court moment. 4 tests ajoutés, dont un propre à Windows. | Claude |
 
 ## Contenu du dossier
 

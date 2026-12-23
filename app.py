@@ -87,6 +87,7 @@ except ImportError:
 from engine import WorkflowEngine
 from friendly import step_kind
 import audio_client
+import sauvegarde
 import portal as _portal
 import assist as _assist
 
@@ -102,6 +103,8 @@ def _assist_agent(params: dict) -> dict:
 
 ASSIST = _assist.Assistant(PORTAL, APP_DIR, lambda p: _assist_agent(p))
 ASSIST.cleanup_stale()
+sauvegarde.purger(PORTAL.sauvegardes)
+PORTAL.retrouver_interrompus()                    # lancements coupés par une fermeture ou un plantage : à reprendre
 
 eel.init(str(RES_DIR / "ui"))
 
@@ -211,8 +214,13 @@ _run_busy = threading.Event()          # un lancement est en cours (le portail n
 _current_cancel: threading.Event | None = None     # arrêt demandé pour le lancement en cours
 
 
-def _start_run(path: str, inputs: dict | None = None) -> dict:
-    """Lance un workflow dans un thread ; chaque lancement est enregistré dans runs.jsonl (portail)."""
+DUREE_MAX = 600                        # secondes : attente d'une réponse humaine, et durée surveillée d'un lancement
+SANS_REPONSE = "Personne n'a répondu à temps : lancement mis de côté. « Reprendre » le fera repartir de cette étape."
+
+
+def _start_run(path: str, inputs: dict | None = None, reprise: tuple | None = None, forcer: bool = False) -> dict:
+    """Lance un workflow dans un thread ; chaque lancement est enregistré dans runs.jsonl (portail).
+    reprise : (enregistrement, état sauvegardé) d'un lancement à reprendre, voir Portal.a_reprendre()."""
     global _approval_event, _approval_result, _input_event, _input_result, _input_request, _current_cancel
     _approval_event  = None
     _approval_result = {}
@@ -225,7 +233,8 @@ def _start_run(path: str, inputs: dict | None = None) -> dict:
         _sandbox_roots = None
 
     try:
-        rec = PORTAL.recorder(Path(path).name, inputs)
+        suite = {"reprise": reprise[0], "en_cours": reprise[1].get("en_cours")} if reprise else {}
+        rec = PORTAL.recorder(Path(path).name, inputs, **suite)
     except _portal.PortalError:                      # nom de fichier hors norme : lancé, mais sans historique
         rec = None
 
@@ -242,11 +251,11 @@ def _start_run(path: str, inputs: dict | None = None) -> dict:
         except Exception as exc:
             print(f"[EEL] receiveEvent échoué : {exc}", flush=True)
 
-    def _finish(error: str = ""):
+    def _finish(error: str = "", status: str = "error"):
         if rec is None:
             return
         try:
-            saved = rec.finish(status="error" if error else None, error=error)
+            saved = rec.finish(status=status if error else None, error=error)
             workflow_status = PORTAL.record_test(Path(path).name, saved["id"], saved["status"] == "ok")   # un lancement réussi = test d'un brouillon
             eel.receiveEvent({"type": "portal_run_saved", "run_id": saved["id"], "status": saved["status"],
                               "workflow_status": workflow_status})
@@ -259,7 +268,9 @@ def _start_run(path: str, inputs: dict | None = None) -> dict:
         result = {}
         _approval_event  = ev
         _approval_result = result
-        ev.wait(timeout=600)
+        if not ev.wait(timeout=DUREE_MAX):           # personne n'a répondu : ce n'est pas un refus
+            sans_reponse.set()
+            cancel.set()
         return result.get("answer", "rejected")
 
     def wait_input(request: dict) -> dict:
@@ -267,9 +278,12 @@ def _start_run(path: str, inputs: dict | None = None) -> dict:
         ev     = threading.Event()
         result = {}
         _input_event, _input_result, _input_request = ev, result, dict(request)
-        ev.wait(timeout=600)
+        if not ev.wait(timeout=DUREE_MAX):
+            sans_reponse.set()
+            cancel.set()
         return result or {"cancelled": True}
 
+    sans_reponse = threading.Event()                 # arrêt faute de réponse humaine, pas à la demande de l'utilisateur
     _wf_done = threading.Event()
     _run_busy.set()
 
@@ -283,8 +297,13 @@ def _start_run(path: str, inputs: dict | None = None) -> dict:
                                     approval_wait=wait_approval,
                                     input_wait=wait_input,
                                     inputs=inputs,
-                                    cancel=cancel)
+                                    cancel=cancel,
+                                    checkpoint_dir=PORTAL.sauvegardes if rec is not None else None,
+                                    resume_from=reprise[1]["ctx"]["run_id"]["output"] if reprise else None,
+                                    resume_force=forcer)
             engine.run()
+            if rec is not None:
+                PORTAL.effacer_si_termine(engine.run_id)
         except Exception as exc:
             error = str(exc)
             try:
@@ -294,11 +313,22 @@ def _start_run(path: str, inputs: dict | None = None) -> dict:
         finally:
             _wf_done.set()
             _run_busy.clear()
-            _finish(error)
+            if sans_reponse.is_set() and not error:
+                _finish(SANS_REPONSE, status="cancelled")
+            else:
+                _finish(error)
 
     def _watchdog():
-        """Timeout 10 min — émet workflow_error si le thread engine se bloque."""
-        if not _wf_done.wait(timeout=600):
+        """Timeout 10 min — émet workflow_error si le thread engine se bloque. S'il attend une réponse humaine, il
+        n'est pas bloqué : le lancement s'arrête sur cette étape, pour être repris plus tard."""
+        if not _wf_done.wait(timeout=DUREE_MAX):
+            attentes = [ev for ev in (_approval_event, _input_event) if ev is not None and not ev.is_set()]
+            if attentes:
+                sans_reponse.set()
+                cancel.set()
+                for ev in attentes:
+                    ev.set()
+                return
             try:
                 eel.receiveEvent({"type": "workflow_error",
                                   "message": "Timeout : workflow bloqué > 10 min"})
@@ -444,7 +474,7 @@ def portal_runs(filename: str | None = None, limit: int = 20) -> list:
 @eel.expose
 def portal_run_detail(run_id: str) -> dict:
     rec = PORTAL.get_run(run_id)
-    return {"ok": True, "run": rec} if rec else {"ok": False, "error": "Lancement introuvable."}
+    return {"ok": True, "run": PORTAL.avec_reprise([rec])[0]} if rec else {"ok": False, "error": "Lancement introuvable."}
 
 
 @eel.expose
@@ -460,6 +490,28 @@ def portal_run(filename: str, inputs: dict | None = None) -> dict:
     if not card["ready"]:
         return {"ok": False, "error": "Prérequis manquants : " + " ".join(card["missing"])}
     _start_run(str(path), values)
+    return {"ok": True}
+
+
+@eel.expose
+def portal_resume(run_id: str, force: bool = False) -> dict:
+    """Reprend un lancement arrêté, en erreur ou interrompu, à l'étape suivante. `forcable` dans la réponse : le refus
+    vient d'une étape à effet de bord interrompue, et l'utilisateur peut la rejouer en connaissance de cause."""
+    if _run_busy.is_set():
+        return {"ok": False, "error": "Un workflow est déjà en cours d'exécution."}
+    try:
+        rec, etat = PORTAL.a_reprendre(run_id, bool(force))
+        path = PORTAL.workflow_path(rec["file"])
+        card = PORTAL.card(rec["file"])
+    except sauvegarde.RepriseRefusee as exc:
+        texte = str(exc)
+        texte = texte[:1].upper() + texte[1:] if exc.forcable else f"Reprise impossible : {texte}"
+        return {"ok": False, "error": texte + ".", "forcable": exc.forcable}
+    except (_portal.PortalError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
+    if not card["ready"]:
+        return {"ok": False, "error": "Prérequis manquants : " + " ".join(card["missing"])}
+    _start_run(str(path), rec.get("inputs"), reprise=(rec, etat), forcer=bool(force))
     return {"ok": True}
 
 

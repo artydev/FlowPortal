@@ -72,7 +72,7 @@ END_TYPE = ("end", {"message": ("message affiché à la fin du workflow", False)
 BUILTIN_VARS = {
     "{{today}}":    "date du jour (AAAA-MM-JJ)",
     "{{now}}":      "date et heure (AAAA-MM-JJTHH:MM:SS)",
-    "{{run_id}}":   "identifiant unique du run AAAA-MM-JJ_HH-MM-SS, stable pour toute l'exécution",
+    "{{run_id}}":   "identifiant unique du run nom_AAAA-MM-JJ_HH-MM-SS_xxxxxx, stable pour toute l'exécution",
     "{{env.NOM}}":  "variable d'environnement NOM",
     "{{id.output}}": "résultat de l'étape « id » ; autres champs : {{id.returncode}}, {{id.stdout}}, "
                      "{{id.status}}... selon le type",

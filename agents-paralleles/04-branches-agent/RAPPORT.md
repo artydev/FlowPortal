@@ -49,6 +49,10 @@ répondu. Avec le vrai CSAgent 0.9.24 et un faux modèle, trois agents réponden
 Un test existant, `test_un_ancien_worker_est_arrete_au_demarrage`, a échoué une fois quand plusieurs fichiers de tests tournaient en même
 temps. Il a réussi seul trois fois de suite, puis dans la dernière suite complète. Cette étape ne touche pas au code qu'il vérifie.
 
+Suite complète sur le PC (Windows, 2026-12-23) : 731 réussis ou ignorés sur 732, un échec, `test_agent_qui_meurt_ou_coupe`. Le faux CSAgent
+des tests écrivait ses accents dans l'encodage de Windows ; il écrit maintenant en UTF-8, comme le vrai. Le programme n'est pas en cause : `CsAgent.exe` 0.9.24,
+lancé sous Wine avec sa sortie dans un fichier, écrit bien ses accents en UTF-8.
+
 ## À savoir
 
 1. **Le portail ne montre pas encore les réflexions de chaque agent**, seulement le début, la fin et la réponse. C'est l'étape 05. Dans

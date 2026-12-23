@@ -18,6 +18,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from formulaire import lire_prompt
 
+for flux in (sys.stdout, sys.stderr):             # le vrai écrit en UTF-8 ; Python, sous Windows, prendrait l'encodage du système
+    flux.reconfigure(encoding="utf-8")
+
 ap = argparse.ArgumentParser()
 ap.add_argument("--api", action="store_true")
 ap.add_argument("--yes", action="store_true")

@@ -768,6 +768,7 @@ const store = {
     // étape d'un sous-workflow (« appel/salut ») : absente du graphe, elle est suivie sous l'étape qui appelle
     const nested = !!ev.parent;
     const sid  = nested ? store.current : ev.step_id || store.current;
+    const who = nested ? `[${ev.step_id}] ` : '';          // plusieurs agents peuvent travailler en même temps
     if (nested && ev.type.startsWith('step_')) {
       const mark = { step_start: '→', step_done: '✓', step_error: '✗', step_skip: '⏭' }[ev.type] || '·';
       store.note(sid, `${mark} ${ev.step_id}${dur}${code}`);
@@ -809,24 +810,24 @@ const store = {
         break;
       }
       case 'agent_thought':
-        store.note(sid, `Réflexion : ${clip(ev.data, 240)}`);
-        store.log('agent', `💭 ${ev.data == null ? '' : ev.data}`);
+        store.note(sid, `${who}Réflexion : ${clip(ev.data, 240)}`);
+        store.log('agent', `${who}💭 ${ev.data == null ? '' : ev.data}`);
         break;
       case 'agent_call':
-        store.note(sid, `Outil ${(ev.data && ev.data.n) || '?'}`);
-        store.log('tool', `🔧 ${(ev.data && ev.data.n) || '?'}  ${argsText(ev.data && ev.data.a)}`);
+        store.note(sid, `${who}Outil ${(ev.data && ev.data.n) || '?'}`);
+        store.log('tool', `${who}🔧 ${(ev.data && ev.data.n) || '?'}  ${argsText(ev.data && ev.data.a)}`);
         break;
       case 'agent_result': {
         const ok = !(ev.data && ev.data.ok === false);
-        store.note(sid, ok ? 'Résultat reçu' : 'Résultat en échec');
-        store.log(ok ? 'tool' : 'err', `${ok ? '↩' : '✗'} ${(ev.data && ev.data.output) || ''}`);
+        store.note(sid, who + (ok ? 'Résultat reçu' : 'Résultat en échec'));
+        store.log(ok ? 'tool' : 'err', `${who}${ok ? '↩' : '✗'} ${(ev.data && ev.data.output) || ''}`);
         break;
       }
       case 'workflow_warning':
         store.log('err', `⚠ ${ev.message || ''}`);
         break;
       case 'agent_warning':
-        store.log('agent', `⚠ ${ev.data == null ? '' : ev.data}`);
+        store.log('agent', `${who}⚠ ${ev.data == null ? '' : ev.data}`);
         break;
       case 'agent_model':
         break;

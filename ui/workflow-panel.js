@@ -81,7 +81,7 @@ async function openWorkflowPanel(filename, launchNow) {
       (step, i) => html`
           <li id="step-${i}">
             <span class="step-icon">·</span>
-            <span>${step.label}<small>${step.id} · ${STEP_TYPE_LABELS[step.type] || step.type}</small></span>
+            <span>${step.label}<small>${step.id} · ${STEP_TYPE_LABELS[step.type] || step.type}</small><span id="activity-${i}"></span></span>
             ${step.type == "workflow" || step.type == "parallel" ? html`<ol class="sub-step-list${step.type == "parallel" ? " is-parallel" : ""}" id="sub-steps-${i}" aria-label="Étapes de ${step.label}" hidden></ol>` : ""}
           </li>
         `,
@@ -228,7 +228,7 @@ function renderSubSteps(list, subSteps) {
   const row = (step) => html`
     <li class="${stepStates[step.id] || ""}" style="margin-left:${(step.depth - 1) * 18}px">
       <span class="step-icon">${LIVE_STEP_ICONS[stepStates[step.id]] || "·"}</span>
-      <span>${step.label}<small>${step.id} · ${STEP_TYPE_LABELS[step.type] || step.type}</small></span>
+      <span>${step.label}<small>${step.id} · ${STEP_TYPE_LABELS[step.type] || step.type}</small>${renderActivity(appState.liveRun, step.id)}</span>
     </li>
   `;
   // côte à côte : une branche et les étapes de son sous-workflow restent dans la même colonne
@@ -263,6 +263,7 @@ function renderLiveRun() {
     stepItem.className = stepState;
     stepItem.querySelector(".step-icon").textContent =
       LIVE_STEP_ICONS[stepState] || "·";
+    $(`#activity-${i}`).innerHTML = html`${renderActivity(liveRun, step.id)}`;
     renderSubSteps($(`#sub-steps-${i}`), listSubSteps(liveRun, step.id));
   });
   updateGraphStates($("#panel-graphe"), liveRun.stepStates);

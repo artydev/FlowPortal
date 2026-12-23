@@ -1,6 +1,6 @@
 # 07.01 · Écriture de state.json
 
-Étape : [07 · Sauvegarde et reprise d'un lancement](../README.md) · statut : à faire
+Étape : [07 · Sauvegarde et reprise d'un lancement](../README.md) · statut : fait
 
 ## Objectif
 
@@ -31,4 +31,16 @@ python evolution-graphe/lancer_tests.py 07-reprise/01-ecriture
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-23)
+
+- `sauvegarde.ecrire()` écrit un fichier temporaire puis le remplace : une coupure laisse l'état précédent intact.
+- `run_id` devient `nom_AAAA-MM-JJ_HH-MM-SS_xxxxxx` (6 caractères aléatoires). Les dossiers `output/{{run_id}}/` ne se
+  mélangent donc plus pour deux lancements dans la même seconde.
+- L'empreinte porte sur le texte, fins de ligne normalisées : enregistrer le fichier en CRLF ne le « modifie » pas.
+- Disque plein ou dossier protégé : le workflow continue, avec un avertissement. L'état déjà écrit est effacé, car il
+  ferait rejouer des étapes déjà faites.
+- `fichier` et `debut` sont ajoutés à l'état : ils servent à l'historique (07.07).
+- `sauvegardes/` est ajouté au `.gitignore`.
+- 7 tests ajoutés (`tests/test_reprise.py`, classe `EcritureTests`).

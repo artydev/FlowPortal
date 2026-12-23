@@ -165,7 +165,7 @@ Autre champ produit : `{{id.steps.<étape>.output}}`, le résultat d'une étape 
 
 - `{{today}}` : date du jour (AAAA-MM-JJ)
 - `{{now}}` : date et heure (AAAA-MM-JJTHH:MM:SS)
-- `{{run_id}}` : identifiant unique du run, format `AAAA-MM-JJ_HH-MM-SS` — stable pour toute l'exécution ; utilisez-le dans les `path` pour isoler les sorties de chaque run (ex. `output/{{run_id}}/fichier.csv`)
+- `{{run_id}}` : identifiant unique du run, format `nom_AAAA-MM-JJ_HH-MM-SS_xxxxxx` — stable pour toute l'exécution ; utilisez-le dans les `path` pour isoler les sorties de chaque run (ex. `output/{{run_id}}/fichier.csv`)
 - `{{env.NOM}}` : variable d'environnement NOM
 - `{{id.output}}` : résultat de l'étape « id » ; autres champs : {{id.returncode}}, {{id.stdout}}, {{id.status}}... selon le type
 - `{{id.champ.cle.0}}` : chemin imbriqué dans un dictionnaire ou une liste (index à partir de 0) ; chemin absent = chaîne vide ; un dictionnaire ou une liste est rendu en JSON compact

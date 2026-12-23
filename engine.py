@@ -19,6 +19,7 @@ import os
 import re
 import sys
 import time
+import uuid
 import datetime
 from pathlib import Path
 
@@ -35,6 +36,7 @@ import etat
 import jsonlogic
 import sandbox
 import safe_expr
+import sauvegarde
 
 # ── Windows : sortie UTF-8 + séquences ANSI (couleurs) dans la console ────────
 for _stream in (sys.stdout, sys.stderr):
@@ -178,6 +180,7 @@ class WorkflowEngine:
                  cancel=None,
                  sandbox_roots=None,
                  sandbox_for=None,
+                 checkpoint_dir=None,
                  _parent=None):
         """
         event_callback : callable(event: dict) — UI event bus (optional)
@@ -194,6 +197,8 @@ class WorkflowEngine:
                          de suite pour une étape shell / python / agent en cours)
         sandbox_for    : callable(chemin: Path) -> liste | None — dossiers autorisés d'un sous-workflow, quand celui qui
                          l'appelle n'est pas restreint : un brouillon reste sous bac à sable même appelé par un autre
+        checkpoint_dir : dossier des sauvegardes : l'état du lancement y est tenu à jour dans <run_id>/state.json
+                         (voir sauvegarde.py) ; None = rien n'est écrit
         _parent        : WorkflowEngine — moteur appelant, pour un sous-workflow (voir sous_moteur)
         """
         path = Path(workflow_path)
@@ -214,10 +219,13 @@ class WorkflowEngine:
         self._cancel        = cancel
         self._sandbox_roots = sandbox_roots
         self._sandbox_for   = sandbox_for
+        self._checkpoint_dir = checkpoint_dir
+        self._debut = time.time()
 
         # Built-in run identifier — stable for the whole execution, path-safe
         _wf_name = re.sub(r"[^\w\-]", "_", (self.wf.get("name") or "run")).strip("_") or "run"
-        _run_id = f"{_wf_name}_{datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}"
+        # suffixe aléatoire : deux lancements dans la même seconde ne partagent ni sauvegarde, ni output/{{run_id}}/
+        _run_id = f"{_wf_name}_{datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}_{uuid.uuid4().hex[:6]}"
         self.ctx["run_id"] = {"output": _run_id}
 
         # Pre-seed ctx with workflow inputs
@@ -276,6 +284,29 @@ class WorkflowEngine:
         """Range le résultat d'une étape dans ctx, avec son nombre de passages (`visits`)."""
         result["visits"] = self.visits[sid]
         self.ctx[sid] = result
+
+    @property
+    def run_id(self) -> str:
+        return self.ctx["run_id"]["output"]
+
+    def _sauver(self, current_id: str | None, step_num: int, visits: dict, en_cours: str | None = None) -> None:
+        """Écrit le point de reprise (voir sauvegarde.py). Une écriture impossible n'arrête pas le workflow : le
+        lancement n'est plus sauvegardé, et l'état déjà écrit, devenu faux, est effacé."""
+        if self._checkpoint_dir is None:
+            return
+        try:
+            sauvegarde.ecrire(self._checkpoint_dir, self.run_id, {
+                "current_id": current_id, "en_cours": en_cours, "step_num": step_num, "visits": visits,
+                "yaml_sha256": sauvegarde.empreinte(self._text), "fichier": self.path.name, "debut": self._debut,
+                "ctx": self.ctx})
+        except OSError as exc:
+            sauvegarde.supprimer(self._checkpoint_dir, self.run_id)
+            self._checkpoint_dir = None
+            self._avertir(f"sauvegarde impossible ({exc}) : ce lancement ne pourra pas être repris")
+
+    def _avertir(self, message: str) -> None:
+        print(c(YLW, f"  ⚠  {message}"))
+        self._emit({"type": "workflow_warning", "message": message})
 
     def _apply_set(self, step: dict) -> str | None:
         """Applique le bloc `set:` d'une étape terminée. Renvoie la raison de l'échec, sinon None.
@@ -495,6 +526,7 @@ class WorkflowEngine:
                 # Une étape sautée poursuit le flux normal, comme si elle avait réussi : pour une porte
                 # (human_approval) c'est on_approve. Personne n'a refusé : suivre on_reject provoquait des boucles.
                 current_id = self._next_id(step, {"answer": "approved"})
+                self._sauver(current_id, step_num, self.visits)
                 continue
 
             self._emit({"type": "step_start", "step_id": sid,
@@ -509,6 +541,7 @@ class WorkflowEngine:
                 probleme = self._apply_set(step)
                 if probleme and not self._set_echoue(step, sid, probleme):
                     return self._result("error", probleme, sid)
+                self._sauver(None, step_num, self.visits)
                 self._emit({"type": "step_done", "step_id": sid, "output": msg})
                 rule()
                 print(c(BOLD, c(GRN, "\n  ✅  Workflow complete.\n")))
@@ -588,6 +621,7 @@ class WorkflowEngine:
                 self._emit(fin)
 
             current_id = self._next_id(step, result)
+            self._sauver(current_id, step_num, self.visits)
 
         rule()
         print(c(BOLD, c(GRN, "\n  ✅  Workflow complete.\n")))

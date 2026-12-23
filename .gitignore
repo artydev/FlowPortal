@@ -90,3 +90,6 @@ output/
 csagent.log
 csagent.pid
 drafts.json
+
+# Sauvegardes des lancements (reprise)
+sauvegardes/

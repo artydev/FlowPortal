@@ -59,7 +59,7 @@ flowchart LR
 | 04 | [Étape workflow : un workflow comme sous-graphe](04-sous-workflow/README.md) | P3 | Phase 2 | 00 | 6/6 | 13 | fait |
 | 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 6/6 | 15 | fait |
 | 06 | [Étape route : le LLM choisit parmi des branches déclarées](06-etape-route/README.md) | P8 | Phase 2 | 02, 03 | 5/5 | 10 | fait |
-| 07 | [Sauvegarde et reprise d'un lancement](07-reprise/README.md) | P4 | Phase 3 | 00, 01, 05 | 0/8 | 10 | à faire |
+| 07 | [Sauvegarde et reprise d'un lancement](07-reprise/README.md) | P4 | Phase 3 | 00, 01, 05 | 1/8 | 10 | en cours |
 | 08 | [Étape parallel](08-etape-parallele/README.md) | P5 | Phase 3 | 00 | 0/7 | 10 | à faire |
 
 Statuts : à faire · en cours · fait · reporté.
@@ -161,7 +161,7 @@ Un routeur piloté par le LLM, sans texte libre : l'étape `route` pose une ques
 
 Ne plus tout relancer après un plantage, une fermeture du portail ou une validation humaine qui attend jusqu'au lendemain. Après chaque étape, le moteur écrit l'état du lancement (`state.json`) ; un lancement « Arrêté » ou en erreur peut repartir de l'étape suivante, à condition que le YAML n'ait pas changé.
 
-- [ ] [07.01 Écriture de state.json](07-reprise/01-ecriture/README.md) · 3 tests
+- [x] [07.01 Écriture de state.json](07-reprise/01-ecriture/README.md) · 3 tests
 - [ ] [07.02 Mise à jour après chaque étape](07-reprise/02-apres-chaque-etape/README.md) · 1 tests
 - [ ] [07.03 Reprise depuis l'étape suivante](07-reprise/03-reprise/README.md) · 1 tests
 - [ ] [07.04 Refus si le YAML a changé](07-reprise/04-yaml-modifie/README.md) · 1 tests
@@ -256,6 +256,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-22 | 06.04 | `schema.check()` contrôle `question`, `choices` et `default` (`_verifier_route`), messages dans `friendly.py`, `csflow.schema.json`, README, REFERENCE et CSFLOW_LLM_GUIDE à jour. `workflows/tri_demandes.yaml` ajouté ; l'exemple du dossier avait une étape `user_input` sans `prompt`, corrigé. 6 tests ajoutés. | Claude |
 | 2026-12-22 | 06.05 | `schema.aretes()` : une arête `route` par choix, libellée par sa description ; forme « décision ». Raison de chaque choix gardée dans l'historique (`routes`) et affichée au survol de la flèche et dans le détail de l'étape. Une `route` dans une boucle sans limite est signalée comme un `agent`. 4 tests Python et 1 test JavaScript ajoutés, rendu vérifié dans Chromium. | Claude |
 | 2026-12-22 | 06 | Étape terminée : 10/10 dans `lancer_tests.py 06-etape-route`, 572/572 dans la suite existante, 38/38 en JavaScript, `engine.py --check` sans erreur sur les 38 workflows. Non essayé avec le vrai CSAgent. Rapport : [06-etape-route/RAPPORT.md](06-etape-route/RAPPORT.md). | Claude |
+| 2026-12-23 | 07.01 | Nouveau module `sauvegarde.py` (écriture atomique, lecture) et paramètre `checkpoint_dir` de `WorkflowEngine` : `state.json` est écrit après chaque étape. `run_id` a un suffixe aléatoire. 7 tests dans le nouveau fichier `tests/test_reprise.py`. | Claude |
 
 ## Contenu du dossier
 

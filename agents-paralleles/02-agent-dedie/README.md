@@ -1,6 +1,6 @@
 # 02 · Un CSAgent par agent
 
-Phase 1 · statut : codé et testé, reste l'essai sur le PC · dépend de : 00
+Phase 1 · statut : fait · dépend de : 00
 
 ## Objectif
 
@@ -72,4 +72,4 @@ FlowPortal ne lance pas le CSAgent principal, mais peut lancer des agents dédi�
 ## Fini quand
 
 - [x] tests verts
-- [ ] essai avec le vrai CSAgent sous Windows (arrêt et plantage compris) : `essai_agent_dedie.py`
+- [x] essai avec le vrai CSAgent sous Windows (arrêt et plantage compris) : `essai_agent_dedie.py`

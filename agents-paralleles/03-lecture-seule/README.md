@@ -1,6 +1,6 @@
 # 03 · Agents en lecture seule
 
-Phase 1 · statut : à faire · dépend de : rien · **touche aussi le dépôt CSAgent**
+Phase 1 · statut : codé et testé, reste l'essai sur le PC · dépend de : rien · **touche aussi le dépôt CSAgent**
 
 ## Objectif
 
@@ -43,7 +43,16 @@ version installée connaît `--read-only` (présent dans `csagent --help`), et r
 Relire un par un les outils permis avec Artydev : `web_search` et `fetch_url` ne modifient rien sur le PC, mais envoient une adresse à
 l'extérieur.
 
+## Réalisation
+
+- CSAgent 0.9.24 : `Core/Agent/ReadOnlyMode.cs`, tests dans `Tests/ReadOnlyModeTests.cs` (9).
+- `agents_dedies.py` : `agent_dedie(…, lecture_seule=True)` ; l'étape 04 l'utilisera pour chaque branche. Tests dans
+  `tests/test_agents_dedies.py` (5).
+- Ajouté au plan : en lecture seule, `fetch_url` refuse les adresses de ce PC. Une simple lecture suffit à faire agir certains
+  programmes : `csagent --ui` lance un agent avec tous ses outils sur `GET /api/chat?prompt=…`.
+- 03.03 : la relecture est dans le [rapport](RAPPORT.md#les-13-outils-relus-un-par-un).
+
 ## Fini quand
 
 - [ ] une nouvelle version de CSAgent est publiée avec l'option
-- [ ] un vrai agent à qui l'on demande d'écrire un fichier n'y arrive pas
+- [ ] un vrai agent à qui l'on demande d'écrire un fichier n'y arrive pas : `essai_lecture_seule.py`

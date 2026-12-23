@@ -7,6 +7,8 @@ agents_dedies.py — un CSAgent neuf pour une seule tâche, arrêté dès qu'ell
 Chaque agent a son processus, son port, sa clé et sa mémoire : rien n'est partagé avec le CSAgent principal du portail
 (csagent_worker.py) ni avec un autre agent. Il travaille dans le dossier de FlowPortal, comme le principal.
 
+Avec lecture_seule=True, CSAgent lui-même bloque tout outil qui modifie quelque chose (`--read-only`, CSAgent 0.9.24).
+
 Dans tmp/agents/, pour un agent « agent_AAAAMMJJ-HHMMSS_xxxxxxxx » :
     <nom>/       sa mémoire, effacée à la fin
     <nom>.log    son journal, gardé seulement après un échec (les plus anciens sont supprimés)
@@ -35,9 +37,12 @@ from sauvegarde import _insister
 GARDER_JOURNAUX = 10            # journaux d'échec gardés dans tmp/agents/
 DELAI_EFFACEMENT = 2.0          # secondes : sous Windows, un fichier peut rester occupé juste après l'arrêt
 
+DELAI_AIDE = 15.0               # secondes accordées à `csagent --help`
+
 _actifs: dict = {}              # nom → Agent lancé par ce FlowPortal
 _verrou = threading.RLock()     # réentrant : fermer() peut interrompre, par un signal, le fil qui le tient déjà
 _ferme = False
+_sait_lire_seulement: set = set()   # programmes déjà vérifiés, voir exiger_lecture_seule()
 
 
 class AgentIndisponible(RuntimeError):
@@ -87,6 +92,30 @@ def naissance(pid: int) -> str | None:
     vu = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True,     # macOS
                         env={**os.environ, "LC_ALL": "C", "TZ": "UTC"})
     return vu.stdout.strip() or None
+
+
+# ── lecture seule ─────────────────────────────────────────────────────────────
+def exiger_lecture_seule(commande: list) -> None:
+    """Lève AgentIndisponible si ce CSAgent ne connaît pas --read-only : il ignorerait l'option sans le dire, et l'agent
+    pourrait tout modifier. Vérifié une seule fois par programme, et de nouveau s'il a été remplacé."""
+    def version(partie):
+        try:
+            infos = os.stat(partie)
+            return partie, infos.st_mtime_ns, infos.st_size
+        except OSError:
+            return partie
+    cle = tuple(version(str(partie)) for partie in commande)
+    if cle in _sait_lire_seulement:
+        return
+    try:
+        vu = subprocess.run([*commande, "--help"], stdin=subprocess.DEVNULL, capture_output=True, timeout=DELAI_AIDE,
+                            encoding="utf-8", errors="replace", creationflags=0x08000000 if cw._IS_WINDOWS else 0)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise AgentIndisponible(f"CSAgent n'a pas pu être vérifié avant de lancer un agent en lecture seule : {exc}") from exc
+    if "--read-only" not in vu.stdout:
+        raise AgentIndisponible("CSAgent est trop ancien pour un agent en lecture seule : installez la version 0.9.24 ou une "
+                                f"plus récente.\nProgramme utilisé : {' '.join(map(str, commande))}")
+    _sait_lire_seulement.add(cle)
 
 
 # ── un agent ──────────────────────────────────────────────────────────────────
@@ -175,9 +204,10 @@ class Agent:
 
 
 @contextmanager
-def agent_dedie(app_dir, res_dir=None, *, options=(), cancel=None, command=None):
+def agent_dedie(app_dir, res_dir=None, *, lecture_seule=False, options=(), cancel=None, command=None):
     """Démarre un CSAgent neuf, le rend quand il répond, et l'arrête à la sortie du bloc, quoi qu'il arrive.
 
+    lecture_seule : l'agent ne peut rien modifier ; refusé si CSAgent est trop ancien pour le garantir.
     options : options de CSAgent en plus ; cancel : événement d'arrêt du workflow, surveillé pendant le démarrage ;
     command : commande de CSAgent (tests), sinon la même recherche que pour le CSAgent principal. CSAGENT_URL ne compte
     pas : elle désigne le CSAgent principal, un agent dédié est toujours lancé ici."""
@@ -185,6 +215,9 @@ def agent_dedie(app_dir, res_dir=None, *, options=(), cancel=None, command=None)
     if not commande:
         raise AgentIndisponible("CSAgent est introuvable : placez csagent à côté de FlowPortal, ajoutez-le au PATH ou "
                                 "indiquez son chemin avec la variable CSAGENT_BIN.")
+    if lecture_seule:
+        exiger_lecture_seule(commande)
+        options = [*options, "--read-only"]
     agent = Agent(app_dir)
     try:
         try:

@@ -1,6 +1,6 @@
 # 04 · Étape `agent` dans une branche `parallel`
 
-Phase 2 · statut : codé et testé, reste l'essai sur le PC · dépend de : 01, 02, 03
+Phase 2 · statut : fait · dépend de : 01, 02, 03
 
 ## Objectif
 
@@ -72,4 +72,4 @@ mettre à jour : c'est le changement voulu.
 ## Fini quand
 
 - [x] tests verts, documentation à jour
-- [ ] essai avec le vrai CSAgent et le vrai modèle, sur le PC
+- [x] essai avec le vrai CSAgent et le vrai modèle, sur le PC

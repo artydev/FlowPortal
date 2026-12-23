@@ -63,10 +63,9 @@ class Run:
         self.started = time.time()
         self.ended = None
         self.total = 0
-        self.steps = []                    # [{"id","type","status","duration","returncode","output"}]
+        self.steps = []                    # [{"id","type","status","duration","returncode","output","last_thought"}]
         self.message = ""                  # message d'erreur du workflow
         self.warnings = []
-        self.thought = ""                  # dernière réflexion de CSAgent (étape agent en cours)
         self.finished = threading.Event()
         self._lock = threading.Lock()
 
@@ -77,12 +76,12 @@ class Run:
             if kind == "workflow_start":
                 self.total = int(ev.get("total") or 0)
             elif kind == "step_start":
-                self.thought = ""
                 self.steps.append({"id": ev.get("step_id"), "type": ev.get("step_type"), "status": "running",
                                    "_nested": bool(ev.get("parent"))})      # étape d'un sous-workflow
             elif kind in ("step_done", "step_error"):
                 step = self._last(ev.get("step_id"))
                 if step is not None:
+                    step.pop("last_thought", None)
                     step["status"] = "ok" if kind == "step_done" else "error"
                     step["duration"] = ev.get("duration")
                     step["returncode"] = ev.get("returncode")
@@ -98,7 +97,9 @@ class Run:
             elif kind == "workflow_warning":
                 self.warnings.append(_clip(ev.get("message"), 200))
             elif kind == "agent_thought":
-                self.thought = _clip(ev.get("data"), PREVIEW)
+                step = self._last(ev.get("step_id"))
+                if step is not None and step["status"] == "running":
+                    step["last_thought"] = _clip(ev.get("data"), PREVIEW)
 
     def _last(self, step_id):
         for step in reversed(self.steps):
@@ -137,8 +138,9 @@ class Run:
             if self.status == "running":
                 if running:
                     out["current_step"] = running.get("id")
-                if self.thought:
-                    out["agent_last_thought"] = self.thought
+                thoughts = [s["last_thought"] for s in self.steps if s.get("last_thought")]
+                if thoughts:                  # plusieurs agents à la fois (parallel) : celle de chacun est dans steps
+                    out["agent_last_thought"] = thoughts[-1]
                 out["next"] = f"call csflow_status with run_id={self.id} to wait for the end"
             else:
                 last = next((s for s in reversed(main)

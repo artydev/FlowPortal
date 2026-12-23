@@ -297,7 +297,7 @@ class WorkflowEngine:
 
     # ── event helper ──────────────────────────────────────────────────────────
     def emettre(self, event: dict):
-        """Transmet un événement déjà situé, venu du sous-workflow d'une branche parallel."""
+        """Transmet un événement déjà situé, venu d'une branche parallel : son sous-workflow, ou les réflexions de son agent."""
         self._emit(event)
 
     def _emit(self, event: dict):

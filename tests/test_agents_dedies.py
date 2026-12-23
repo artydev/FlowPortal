@@ -264,6 +264,55 @@ class EchecDemarrageTests(Cas):
             self.assertEqual(self.demander(agent)["status"], "ok")
 
 
+class LectureSeuleTests(Cas):
+    def setUp(self):
+        super().setUp()
+        ad._sait_lire_seulement.clear()
+        self.addCleanup(ad._sait_lire_seulement.clear)
+        os.environ.update(FAKE_LOG=str(self.dir / "fake.json"), FAKE_AIDES=str(self.dir / "aides.txt"))
+
+    def test_l_option_est_passee_a_csagent(self):
+        with self.dedie(lecture_seule=True) as agent:
+            self.assertEqual(self.demander(agent)["status"], "ok")
+        self.assertIn("--read-only", json.loads((self.dir / "fake.json").read_text(encoding="utf-8"))["argv"])
+
+    def test_un_agent_ordinaire_ne_change_pas(self):
+        os.environ["FAKE_ANCIEN"] = "1"
+        with self.dedie() as agent:
+            self.assertEqual(self.demander(agent)["status"], "ok")
+        self.assertNotIn("--read-only", json.loads((self.dir / "fake.json").read_text(encoding="utf-8"))["argv"])
+        self.assertFalse((self.dir / "aides.txt").exists())
+
+    def test_csagent_trop_ancien(self):
+        os.environ["FAKE_ANCIEN"] = "1"
+        with self.assertRaises(ad.AgentIndisponible) as cm:
+            with self.dedie(lecture_seule=True):
+                self.fail("le bloc ne doit pas s'exécuter")
+        self.assertIn("trop ancien", str(cm.exception))
+        self.assertIn("0.9.24", str(cm.exception))
+        self.assertIn(COMMANDE[-1], str(cm.exception))                      # lequel remplacer, s'il y en a plusieurs
+        self.assertFalse((self.dir / "fake.json").exists())                 # aucun agent n'a été lancé
+        self.assertEqual(self.fichiers(), [])
+
+    def test_programme_qui_ne_repond_pas(self):
+        muet = [sys.executable, "-c", "import time; time.sleep(60)"]
+        with mock.patch.object(ad, "DELAI_AIDE", 0.5), self.assertRaises(ad.AgentIndisponible) as cm:
+            with self.dedie(command=muet, lecture_seule=True):
+                self.fail("le bloc ne doit pas s'exécuter")
+        self.assertIn("pas pu être vérifié", str(cm.exception))
+
+    def test_la_verification_n_est_faite_qu_une_fois_par_version(self):
+        programme = self.dir / "csagent.py"
+        programme.write_text("import os, sys\nopen(os.environ['FAKE_AIDES'], 'a').write('aide\\n')\nprint('--read-only')\n")
+        commande = [sys.executable, str(programme)]
+        ad.exiger_lecture_seule(commande)
+        ad.exiger_lecture_seule(commande)
+        self.assertEqual((self.dir / "aides.txt").read_text().count("aide"), 1)
+        programme.write_text("print('ancienne version remise en place')\n")  # portail ouvert, CSAgent remplacé
+        with self.assertRaises(ad.AgentIndisponible):
+            ad.exiger_lecture_seule(commande)
+
+
 class ArretPendantDemarrageTests(Cas):
     def test_arreter_avant_que_l_agent_reponde(self):
         os.environ.update(FAKE_MODE="hang", FAKE_LOG=str(self.dir / "fake.json"))

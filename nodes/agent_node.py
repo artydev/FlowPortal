@@ -32,12 +32,12 @@ import http.client
 import json
 import os
 import queue
+import secrets
 import socket
 import threading
 import time
 from urllib.request import urlopen, Request
 from urllib.error   import URLError, HTTPError
-from urllib.parse   import quote
 import sortie_structuree
 from . import register
 
@@ -86,12 +86,23 @@ def _drop_connection(resp) -> None:
             pass
 
 
+def _lever_delai(resp) -> None:
+    """Retire le délai de lecture de la prise : passé la connexion, c'est _Stream qui mesure le silence."""
+    try:
+        resp.fp.raw._sock.settimeout(None)
+    except AttributeError:
+        pass                                                # la prise garde son délai : une réponse humaine tardive échouera
+
+
 class _Stream:
     """Flux SSE lu dans un thread à part : le thread appelant n'est jamais bloqué sur le réseau.
 
     Il peut donc réagir à l'arrêt (`cancel`) en moins d'une seconde, quelle que soit la plate-forme
     (couper un socket depuis un autre thread ne débloque pas toujours la lecture, notamment sous Windows).
     Les erreurs réseau (délai dépassé, connexion refusée…) sont relancées dans le thread appelant.
+
+    Une fois la connexion établie, le silence se mesure côté appelant, et seulement pendant qu'il attend une ligne :
+    le temps que met une personne à répondre à une demande d'accord ne compte pas.
     """
 
     POLL = 0.2
@@ -107,6 +118,7 @@ class _Stream:
         try:
             resp = urlopen(self._req, timeout=self._timeout)
             self._resp = resp
+            _lever_delai(resp)
             try:
                 if self._abandoned.is_set():
                     return
@@ -132,15 +144,19 @@ class _Stream:
         return False
 
     def __iter__(self):
+        attente = time.monotonic()
         while True:
             try:
                 kind, value = self._q.get(timeout=self.POLL)
             except queue.Empty:
                 if self._cancel is not None and self._cancel.is_set():
                     return                           # arrêt demandé : l'appelant le constate et s'en va
+                if time.monotonic() - attente >= self._timeout:
+                    raise TimeoutError(f"aucune donnée depuis {self._timeout}s")
                 continue
             if kind == "line":
                 yield value
+                attente = time.monotonic()           # l'appelant a pu attendre une personne
             elif kind == "end":
                 return
             else:
@@ -173,6 +189,29 @@ def _describe_call(tool: str, last_call: dict | None) -> str:
                     detail = " ".join(str(args[k]).split())[:80]
                     break
     return f" sur {detail}" if detail else ""
+
+
+def _requete(url: str, key: str, prompt: str) -> Request:
+    """POST /api/chat, l'instruction dans un formulaire : dans l'adresse, CSAgent la refuse (HTTP 414) au-delà de
+    8 000 caractères encodés environ, et un accent en compte 6."""
+    frontiere = f"FlowPortal-{secrets.token_hex(16)}"
+    corps = (f'--{frontiere}\r\nContent-Disposition: form-data; name="prompt"\r\n\r\n'
+             f"{prompt}\r\n--{frontiere}--\r\n").encode("utf-8")
+    return Request(f"{url}/api/chat", data=corps, method="POST",
+                   headers={"Authorization": f"Bearer {key}",
+                            "Content-Type": f"multipart/form-data; boundary={frontiere}"})
+
+
+def _refus(exc: HTTPError) -> str:
+    """Message pour une réponse HTTP d'erreur : la clé d'API pour 401 et 403, sinon la raison que donne CSAgent."""
+    msg = f"CSAgent a répondu HTTP {exc.code} ({exc.reason})"
+    if exc.code in (401, 403):
+        return f"{msg} — clé d'API ?"
+    try:
+        raison = exc.read(300).decode("utf-8", "replace").strip()
+    except Exception:                                          # noqa: BLE001
+        raison = ""
+    return f"{msg} : {raison}" if raison else msg
 
 
 def _post_confirm(url: str, key: str, approved: bool):
@@ -292,8 +331,7 @@ def _echange(params: dict, prompt: str) -> dict:
         if not ready:
             return {"output": why or "CSAgent n'est pas disponible.", "status": "error"}
 
-    endpoint = f"{url}/api/chat?prompt={quote(prompt, safe='')}"
-    req      = Request(endpoint, headers={"Authorization": f"Bearer {key}"})
+    req = _requete(url, key, prompt)
 
     thoughts: list[str] = []
     last_call: dict | None = None
@@ -452,7 +490,7 @@ def _echange(params: dict, prompt: str) -> dict:
         return {"output": msg, "status": "error"}
 
     except HTTPError as exc:
-        msg = f"CSAgent a répondu HTTP {exc.code} ({exc.reason}) — clé d'API ?"
+        msg = _refus(exc)
         _print_or_emit({"type": "agent_warning", "data": msg})
         return {"output": msg, "status": "error"}
 

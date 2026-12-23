@@ -357,7 +357,7 @@ Utilise un bloc littéral `|` pour du contenu multiligne (l'indentation du bloc 
 `url` (obligatoire), `body`, `headers`, `timeout`. Mêmes sorties. Ne mets **jamais de secret en dur** : `Authorization: "Bearer {{env.MON_JETON}}"`.
 
 ### 5.9 `human_approval`
-`message` (facultatif, défaut « Approve to continue? »). Met le workflow en **pause** jusqu'à ce qu'un humain réponde dans l'interface (sans réponse au bout de 10 minutes : considéré comme rejeté). Sorties : `output` = `answer` = `approved` | `rejected`.
+`message` (facultatif, défaut « Approve to continue? »). Met le workflow en **pause** jusqu'à ce qu'un humain réponde dans l'interface (sans réponse au bout de 10 minutes : le lancement s'arrête sur cette étape et peut être repris depuis le portail). Sorties : `output` = `answer` = `approved` | `rejected`.
 **Toujours** renseigner `on_approve` et `on_reject`. Place-le **avant** toute action engageante (diffusion, envoi, commit, suppression). Le message doit résumer ce que l'humain valide, avec les chiffres utiles (`{{statut.output}}`…).
 
 ### 5.10 `log`

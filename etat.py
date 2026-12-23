@@ -98,6 +98,11 @@ def convertir(valeur, type_):
         raise ValueError(f"« {apercu(valeur)} » n'est pas {_ATTENDUS[type_]}") from None
 
 
+def nom_valide(nom: str) -> bool:
+    """Le nom se lit-il dans un gabarit, comme {{state.nom}} ?"""
+    return bool(_NOM_RE.fullmatch(nom))
+
+
 def valeurs_initiales(declarations) -> dict:
     """{nom: valeur de départ} : `default`, sinon la valeur vide du type. Une déclaration invalide est ignorée ici :
     schema.check() la signale et bloque le lancement."""
@@ -132,7 +137,7 @@ def fusionner(ancienne, valeur, declaration: dict):
 def verifier_declaration(nom, decl) -> list:
     """Problèmes d'une ligne du bloc `state:` : [(niveau, message)], niveau = 'error' | 'warn'."""
     ou = f"variable d'état « {nom} »"
-    if not isinstance(nom, str) or not _NOM_RE.fullmatch(nom):
+    if not isinstance(nom, str) or not nom_valide(nom):
         return [("error", f"{ou} : le nom doit commencer par une lettre et ne contenir que lettres, chiffres, _ et - "
                           f"(entre guillemets si YAML le lit autrement, comme on ou yes)")]
     if not isinstance(decl, dict):

@@ -1,5 +1,7 @@
 """nodes/log_node.py — print a message to the terminal."""
 
+from console import ecrire
+
 from . import register
 
 _COLOURS = {
@@ -30,9 +32,6 @@ def log(params: dict) -> dict:
     level   = params.get("level", "info")
     col     = _COLOURS.get(level, _COLOURS["info"])
 
-    print()
-    for line in message.splitlines():
-        print(f"  {col}{line}{_RST}")
-    print()
+    ecrire("\n" + "".join(f"  {col}{line}{_RST}\n" for line in message.splitlines()))
 
     return {"output": message, "status": "ok"}

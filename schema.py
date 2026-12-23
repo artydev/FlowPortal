@@ -26,6 +26,7 @@ import etat
 import jsonlogic
 import sortie_structuree
 from nodes import PARAMS, REGISTRY, SUMMARIES
+from nodes.parallel_node import NOMS_RESERVES, TYPES_EXCLUSIFS, TYPES_INTERDITS, etapes_des_branches
 from nodes.workflow_node import chemin_enfant, refus
 
 # ── mots-clés du fichier ──────────────────────────────────────────────────────
@@ -93,6 +94,8 @@ _JSON_TYPES = {
     "inputs":            "object",
     "set":               "object",
     "choices":           "object",
+    "branches":          "object",
+    "max_workers":       "integer",
 }
 
 # Types d'étape qui interrogent CSAgent : coût, boucles à borner, étiquette « CSAgent » du portail
@@ -221,6 +224,8 @@ def _positions(root) -> dict:
                 d = {"_start": item.start_mark.line + 1}
                 if isinstance(item, yaml.MappingNode):
                     d.update({k.value: k.start_mark.line + 1 for k, _ in item.value})
+                    d["_branches"] = {b.value: b.start_mark.line + 1 for k, v in item.value
+                                      if k.value == "branches" and isinstance(v, yaml.MappingNode) for b, _ in v.value}
                 pos["steps"].append(d)
     return pos
 
@@ -280,6 +285,68 @@ def _verifier_route(step: dict, ids: list) -> list:
     for key in ("next", "next_if", "on_approve", "on_reject"):
         if key in step:
             out.append(("warn", key, f"« {key} » est sans effet sur une étape route : la suite est l'un des « choices »"))
+    return out
+
+
+def _verifier_workflow(step: dict) -> list:
+    """Problèmes de `path` et `inputs` d'une étape `workflow`, sans ouvrir le fichier : [(niveau, clé, message)]."""
+    out = []
+    if "path" in step and not (isinstance(step["path"], str) and step["path"].strip()):
+        out.append(("error", "path", "« path » doit être un nom de fichier (texte)"))
+    if "{{" in str(step.get("path", "")):
+        out.append(("error", "path", "« path » d'un sous-workflow ne peut pas contenir de {{variable}} : le fichier appelé "
+                                     "doit être connu avant l'exécution (utilisez next_if pour choisir entre plusieurs étapes)"))
+    if not isinstance(step.get("inputs"), (dict, type(None))):
+        out.append(("error", "inputs", "« inputs » doit être un dictionnaire {nom: valeur}"))
+    return out
+
+
+def _verifier_parallel(step: dict, types: dict) -> list:
+    """Problèmes propres à une étape `parallel` : [(niveau, nom de la branche ou clé, message)]."""
+    out = []
+    limite, branches = step.get("max_workers", 1), step.get("branches")
+    if not isinstance(limite, int) or isinstance(limite, bool) or limite < 1:
+        out.append(("error", "max_workers", f"« max_workers: {limite} » doit être un entier supérieur ou égal à 1"))
+    if "branches" in step and not (isinstance(branches, dict) and branches):
+        out.append(("error", "branches", "« branches » doit être un dictionnaire non vide {nom: {type: …}}"))
+    for nom, branche in (branches if isinstance(branches, dict) else {}).items():
+        def add(level, msg):
+            out.append((level, str(nom), f"branche {nom} : {msg}"))
+
+        if not isinstance(nom, str) or not etat.nom_valide(nom):
+            add("error", "le nom doit commencer par une lettre et ne contenir que lettres, chiffres, _ et - "
+                         "(entre guillemets si YAML le lit autrement, comme on ou yes)")
+        elif nom in NOMS_RESERVES:
+            add("error", f"nom réservé ({', '.join(NOMS_RESERVES)}), renommez-la")
+        stype = branche.get("type") if isinstance(branche, dict) else None
+        if not stype:
+            add("error", "attendu {type: …, paramètres de ce type}")
+            continue
+        if stype in TYPES_INTERDITS:
+            add("error", f"type {stype} interdit dans une étape parallel ; faites-en une étape à part")
+            continue
+        if stype not in types:
+            permis = [t for t in types if t not in TYPES_INTERDITS]
+            add("error", f"type « {stype} » inconnu{_suggest(stype, permis)} (types : {', '.join(permis)})")
+            continue
+        params = types[stype][0]
+        for cle in branche:
+            if cle in params or cle in ("type", "description"):
+                continue
+            if cle in COMMON_KEYS:                # ignorée, elle ferait croire à une condition ou à une suite
+                add("error", f"« {cle} » n'est pas possible dans une branche, seulement sur l'étape parallel")
+            else:
+                add("warn", f"clé « {cle} » inconnue, elle sera ignorée{_suggest(cle, params)}")
+        for cle, (_, requis) in params.items():
+            if requis and cle not in branche:
+                add("error", f"paramètre obligatoire « {cle} » manquant")
+        if stype == "workflow":
+            for level, _, msg in _verifier_workflow(branche):
+                add(level, msg)
+        for ref in dict.fromkeys(r.strip() for texte in _strings(branche) for r in _VAR_RE.findall(texte)):
+            if ref.split(".")[0] == step.get("id") and ref.split(".")[1:2] and ref.split(".")[1] in branches:
+                add("warn", f"« {{{{{ref}}}}} » : une branche ne voit pas le résultat des autres, elles s'exécutent en "
+                            f"même temps ; lisez-le dans une étape suivante")
     return out
 
 
@@ -398,16 +465,12 @@ def check(text: str) -> list:
         if stype == "route":
             for level, key, msg in _verifier_route(step, ids):
                 add(level, sp.get(key, start), f"{label} : {msg}")
+        if stype == "parallel":
+            for level, cle, msg in _verifier_parallel(step, types):
+                add(level, sp.get("_branches", {}).get(cle, sp.get(cle, start)), f"{label} : {msg}")
         if stype == "workflow":
-            if "path" in step and not (isinstance(step["path"], str) and step["path"].strip()):
-                add("error", sp.get("path", start), f"{label} : « path » doit être un nom de fichier (texte)")
-            if "{{" in str(step.get("path", "")):
-                add("error", sp.get("path", start),
-                    f"{label} : « path » d'un sous-workflow ne peut pas contenir de {{{{variable}}}} : le fichier appelé "
-                    f"doit être connu avant l'exécution (utilisez next_if pour choisir entre plusieurs étapes)")
-            if not isinstance(step.get("inputs"), (dict, type(None))):
-                add("error", sp.get("inputs", start),
-                    f"{label} : « inputs » doit être un dictionnaire {{nom: valeur}}")
+            for level, key, msg in _verifier_workflow(step):
+                add(level, sp.get(key, start), f"{label} : {msg}")
         affectations = step.get("set")
         if not isinstance(affectations, (dict, type(None))):
             add("error", sp.get("set", start), f"{label} : « set » doit être un dictionnaire {{nom: valeur}}")
@@ -483,22 +546,37 @@ def _lire_workflow(chemin: Path) -> tuple:
 
 
 def _appels(wf: dict) -> list:
-    """[(position, étape)] des étapes `workflow` dont le fichier est connu (check() signale les autres)."""
+    """[(position, branche, étape)] des appels de sous-workflow dont le fichier est connu (check() signale les autres).
+    branche : nom de la branche qui appelle, None pour une étape `workflow`."""
     steps = wf.get("steps")
-    return [(i, s) for i, s in enumerate(steps if isinstance(steps, list) else [])
-            if isinstance(s, dict) and s.get("type") == "workflow"
-            and isinstance(s.get("path"), str) and s["path"].strip() and "{{" not in s["path"]]
+    return [(i, nom, s) for i, step in enumerate(steps if isinstance(steps, list) else []) if isinstance(step, dict)
+            for nom, s in [(None, step), *((b["id"], b) for b in etapes_des_branches(step))]
+            if s.get("type") == "workflow" and isinstance(s.get("path"), str) and s["path"].strip() and "{{" not in s["path"]]
+
+
+def refus_branche(branche: dict, dossier) -> str | None:
+    """Raison pour laquelle le sous-workflow d'une branche parallel ne peut pas y tourner, sinon None."""
+    if branche.get("type") != "workflow":
+        return None
+    for s in etapes_incluses({"steps": [branche]}, dossier):
+        if s.get("type") in TYPES_EXCLUSIFS:
+            return (f"{Path(str(branche.get('path'))).name} contient une étape {s['type']} (« {s.get('id')} »), interdite dans "
+                    f"une étape parallel ; appelez-le dans une étape à part")
+    return None
 
 
 def etapes_incluses(wf: dict, dossier) -> list:
-    """Étapes d'un workflow et de tous les sous-workflows qu'il peut appeler. dossier : celui du workflow.
+    """Étapes d'un workflow et de tous les sous-workflows qu'il peut appeler, branches des étapes parallel comprises.
+    dossier : celui du workflow.
     Un fichier appelé plusieurs fois n'est compté qu'une fois ; un fichier absent ou illisible est ignoré."""
     out, vus, pile = [], set(), [(wf, Path(dossier))]
     while pile:
         courant, base = pile.pop(0)
         steps = courant.get("steps")
-        out += [s for s in (steps if isinstance(steps, list) else []) if isinstance(s, dict)]
-        for _, step in _appels(courant):
+        for s in steps if isinstance(steps, list) else []:
+            if isinstance(s, dict):
+                out += [s, *etapes_des_branches(s)]
+        for _, _, step in _appels(courant):
             chemin = chemin_enfant(step["path"], base)
             if chemin not in vus:
                 vus.add(chemin)
@@ -523,8 +601,9 @@ def _chercher_probleme(chemin: Path, pile: tuple, connus: dict) -> str | None:
     for level, line, msg in check(text):
         if level == "error":
             return f"erreur dans le sous-workflow {chemin.name}{f', ligne {line}' if line else ''} : {msg}"
-    for _, step in _appels(wf):
-        raison = _probleme(chemin_enfant(step["path"], chemin.parent), (*pile, chemin), connus)
+    for _, branche, step in _appels(wf):
+        raison = _probleme(chemin_enfant(step["path"], chemin.parent), (*pile, chemin), connus) \
+            or (refus_branche(step, chemin.parent) if branche else None)
         if raison:
             return raison
     return None
@@ -549,21 +628,24 @@ def check_sous_workflows(text: str, dossier, fichier=None) -> list:
     issues, connus = [], {}
     appels = _appels(wf)
     sans_limite = {sid for boucle in cycles_sans_limite(wf["steps"]) for sid in boucle} if appels else set()
-    for i, step in appels:
-        label = f"étape « {step.get('id') or f'n°{i + 1}'} »"
+    for i, branche, step in appels:
+        label, lignes = f"étape « {wf['steps'][i].get('id') or f'n°{i + 1}'} »", pos[i]
+        if branche:
+            label, ligne = f"{label} : branche {branche}", pos[i]["_branches"].get(branche)
+            lignes = {"path": ligne, "inputs": ligne}
         chemin = chemin_enfant(step["path"], dossier)
-        raison = _probleme(chemin, pile, connus)
+        raison = _probleme(chemin, pile, connus) or (refus_branche(step, dossier) if branche else None)
         if raison:
-            issues.append(("error", pos[i].get("path"), f"{label} : {raison}"))
+            issues.append(("error", lignes.get("path"), f"{label} : {raison}"))
             continue
         enfant = _lire_workflow(chemin)[1]
         entrees = enfant.get("inputs") or {}
         for nom in step.get("inputs") if isinstance(step.get("inputs"), dict) else ():
             if nom not in entrees:
-                issues.append(("warn", pos[i].get("inputs"),
+                issues.append(("warn", lignes.get("inputs"),
                                f"{label} : l'entrée « {nom} » n'est pas déclarée dans {chemin.name}, elle sera ignorée"
                                f"{_suggest(nom, entrees)}"))
-        if step.get("id") in sans_limite and "max_visits" not in step and \
+        if not branche and step.get("id") in sans_limite and "max_visits" not in step and \
                 any(s.get("type") in TYPES_CSAGENT for s in etapes_incluses(enfant, chemin.parent)):
             issues.append(("warn", pos[i].get("_start"),
                            f"{label} : {chemin.name} appelle CSAgent et cette étape est dans un cycle sans limite ; "
@@ -637,7 +719,7 @@ def json_schema() -> dict:
         return p
 
     common = {k: prop(k, d) for k, (d, _) in COMMON_KEYS.items()}
-    variants = []
+    variants, branches = [], []                    # branches : les étapes permises dans une étape parallel
     for name, (params, summary) in node_types().items():
         props = dict(common)
         props["type"] = {"const": name, "description": summary}
@@ -649,6 +731,13 @@ def json_schema() -> dict:
             "required": ["id", "type"] + [k for k, (_, req) in params.items() if req],
             "additionalProperties": False,
         })
+        if name not in TYPES_INTERDITS:
+            branches.append({**variants[-1], "properties": {k: p for k, p in props.items()
+                                                            if k in params or k in ("type", "description")},
+                             "required": [k for k in variants[-1]["required"] if k != "id"]})
+    for variant in variants:
+        if variant["title"] == "parallel":
+            variant["properties"]["branches"].update(minProperties=1, additionalProperties={"oneOf": branches})
     return {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "title": "Workflow CSFlow",

@@ -244,7 +244,7 @@ def _start_run(path: str, inputs: dict | None = None, reprise: tuple | None = No
                 rec.on_event(event)
             except Exception as exc:                 # l'historique ne doit jamais gêner le lancement
                 print(f"[PORTAL] enregistrement : {exc}", flush=True)
-        if event.get("type") == "subworkflow_start":       # icône et verbe, comme sur les cartes (vue simple du chat)
+        if event.get("type") in ("subworkflow_start", "branches_start"):    # icône et verbe, comme sur les cartes (vue simple du chat)
             event = {**event, "steps": [{**s, **step_kind(str(s.get("type") or ""))} for s in event.get("steps", [])]}
         try:
             eel.receiveEvent(event)    # Python → JS direct

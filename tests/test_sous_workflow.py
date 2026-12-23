@@ -470,7 +470,7 @@ class ControleTests(Base):
 
 
 class MeteoTests(unittest.TestCase):
-    """weather-2.yaml, découpé avec weather-ville.yaml, produit les mêmes fichiers que weather.yaml."""
+    """weather-2.yaml, qui interroge les villes en même temps (étape parallel), produit les mêmes fichiers que weather.yaml."""
 
     def fichiers(self, workflow):
         import io

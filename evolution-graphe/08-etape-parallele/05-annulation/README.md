@@ -1,6 +1,6 @@
 # 08.05 · Arrêt pendant les branches
 
-Étape : [08 · Étape parallel](../README.md) · statut : à faire
+Étape : [08 · Étape parallel](../README.md) · statut : fait
 
 ## Objectif
 
@@ -27,4 +27,12 @@ python evolution-graphe/lancer_tests.py 08-etape-parallele/05-annulation
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-23)
+
+- Les scripts et commandes en cours sont tués, les branches en attente ne démarrent pas. Une requête HTTP ou un appel MCP déjà
+  parti se termine d'abord, comme pour une étape simple.
+- Ctrl+C dans un terminal arrête aussi les scripts des branches.
+- Reprise : l'étape est refaite en entier, avec un accord si une de ses branches a un effet de bord (D7).
+- Tests : classe `ArretTests`.

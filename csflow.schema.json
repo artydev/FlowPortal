@@ -771,6 +771,410 @@
             "additionalProperties": false
           },
           {
+            "title": "parallel",
+            "type": "object",
+            "properties": {
+              "id": {
+                "description": "identifiant unique de l'étape ; son résultat s'utilise avec {{id.output}}"
+              },
+              "type": {
+                "const": "parallel",
+                "description": "Exécute plusieurs étapes indépendantes en même temps ; sortie : un résultat par branche."
+              },
+              "description": {
+                "description": "libellé affiché dans l'interface"
+              },
+              "skip_if": {
+                "description": "expression Python ; si elle est vraie, l'étape est ignorée. Ex : \"'{{statut.output}}' != 'ROUGE'\""
+              },
+              "skip_if_logic": {
+                "description": "règle JsonLogic (jsonlogic.com) ; si elle est vraie, l'étape est ignorée. Les données sont les résultats des étapes. Ex : {\"!=\": [{\"var\": \"statut.output\"}, \"ROUGE\"]}"
+              },
+              "next_if": {
+                "description": "routage JsonLogic : liste de branches {when: <règle>, goto: <id>}, la première vraie gagne ; une branche sans « when » est la branche par défaut ; aucune ne convient -> « next » ou l'étape suivante de la liste"
+              },
+              "continue_on_error": {
+                "description": "true = le workflow continue même si l'étape échoue",
+                "type": [
+                  "boolean",
+                  "string"
+                ]
+              },
+              "next": {
+                "description": "id de l'étape suivante (défaut : l'étape suivante dans la liste)"
+              },
+              "max_visits": {
+                "description": "nombre maximal de passages sur l'étape (entier ≥ 1), pour borner une boucle ; au passage de trop, l'étape n'est pas exécutée : le workflow va à « on_max_visits », sinon il s'arrête en erreur. Le nombre de passages se lit avec {{id.visits}}",
+                "type": "integer"
+              },
+              "on_max_visits": {
+                "description": "id de l'étape où aller quand « max_visits » est atteint (au lieu d'arrêter le workflow en erreur)"
+              },
+              "set": {
+                "description": "variables d'état à mettre à jour après l'étape : {nom: valeur}, noms déclarés dans « state » ; une valeur peut contenir des {{variables}} ou être une règle JsonLogic",
+                "type": "object"
+              },
+              "on_approve": {
+                "description": "human_approval : id de l'étape suivante si approuvé"
+              },
+              "on_reject": {
+                "description": "human_approval : id de l'étape suivante si rejeté"
+              },
+              "branches": {
+                "description": "étapes à exécuter en même temps : {nom: {type: …, paramètres de ce type}} ; le résultat d'une branche se lit avec {{id.nom.output}}",
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "title": "file_read",
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "file_read",
+                          "description": "Lit un fichier texte ; sortie : output (le contenu)."
+                        },
+                        "description": {
+                          "description": "libellé affiché dans l'interface"
+                        },
+                        "path": {
+                          "description": "chemin du fichier à lire (relatif au dossier workflow)"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "path"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "title": "file_write",
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "file_write",
+                          "description": "Écrit (ou remplace) un fichier texte ; les dossiers manquants sont créés."
+                        },
+                        "description": {
+                          "description": "libellé affiché dans l'interface"
+                        },
+                        "path": {
+                          "description": "fichier à écrire (les dossiers sont créés)"
+                        },
+                        "content": {
+                          "description": "texte à écrire"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "path",
+                        "content"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "title": "http_get",
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "http_get",
+                          "description": "Requête HTTP GET ; sorties : body, status_code."
+                        },
+                        "description": {
+                          "description": "libellé affiché dans l'interface"
+                        },
+                        "url": {
+                          "description": "adresse à appeler"
+                        },
+                        "headers": {
+                          "description": "en-têtes HTTP (dictionnaire)",
+                          "type": "object"
+                        },
+                        "timeout": {
+                          "description": "secondes avant abandon (défaut 30)",
+                          "type": [
+                            "integer",
+                            "string"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "url"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "title": "http_post",
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "http_post",
+                          "description": "Requête HTTP POST ; sorties : body, status_code."
+                        },
+                        "description": {
+                          "description": "libellé affiché dans l'interface"
+                        },
+                        "url": {
+                          "description": "adresse à appeler"
+                        },
+                        "body": {
+                          "description": "corps de la requête"
+                        },
+                        "headers": {
+                          "description": "en-têtes HTTP (dictionnaire)",
+                          "type": "object"
+                        },
+                        "timeout": {
+                          "description": "secondes avant abandon (défaut 30)",
+                          "type": [
+                            "integer",
+                            "string"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "url"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "title": "log",
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "log",
+                          "description": "Affiche un message dans la console et dans le log de l'interface."
+                        },
+                        "description": {
+                          "description": "libellé affiché dans l'interface"
+                        },
+                        "message": {
+                          "description": "texte affiché (accepte les {{variables}})"
+                        },
+                        "level": {
+                          "description": "info | success | warn | error (défaut info)"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "title": "mcp_call",
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "mcp_call",
+                          "description": "Appelle un outil d'un serveur MCP déclaré dans mcp.json (sans CSAgent) ; sortie : le texte rendu par l'outil."
+                        },
+                        "description": {
+                          "description": "libellé affiché dans l'interface"
+                        },
+                        "server": {
+                          "description": "nom du serveur dans le fichier de configuration (clé mcpServers)"
+                        },
+                        "tool": {
+                          "description": "nom de l'outil à appeler"
+                        },
+                        "arguments": {
+                          "description": "arguments de l'outil : un objet YAML (les {{...}} sont remplacés), ou un texte JSON",
+                          "type": [
+                            "object",
+                            "string"
+                          ]
+                        },
+                        "config": {
+                          "description": "fichier de configuration MCP (défaut mcp.json)"
+                        },
+                        "timeout": {
+                          "description": "secondes d'attente de la réponse (défaut 60)",
+                          "type": [
+                            "integer",
+                            "string"
+                          ]
+                        },
+                        "save_as": {
+                          "description": "fichier où écrire le résultat complet (chemin relatif)"
+                        },
+                        "max_chars": {
+                          "description": "longueur maximale de la sortie (défaut 50000) ; save_as garde tout",
+                          "type": [
+                            "integer",
+                            "string"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "server",
+                        "tool"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "title": "mcp_tools",
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "mcp_tools",
+                          "description": "Liste les outils d'un serveur MCP déclaré dans mcp.json (sans CSAgent) ; sortie : un outil par ligne."
+                        },
+                        "description": {
+                          "description": "libellé affiché dans l'interface"
+                        },
+                        "server": {
+                          "description": "nom du serveur dans le fichier de configuration (clé mcpServers)"
+                        },
+                        "config": {
+                          "description": "fichier de configuration MCP (défaut mcp.json)"
+                        },
+                        "timeout": {
+                          "description": "secondes d'attente par requête (défaut 60)",
+                          "type": [
+                            "integer",
+                            "string"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "server"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "title": "python",
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "python",
+                          "description": "Exécute un script Python (fichier ou code inline) avec l'interpréteur embarqué : aucun Python à installer."
+                        },
+                        "description": {
+                          "description": "libellé affiché dans l'interface"
+                        },
+                        "script": {
+                          "description": "chemin d'un fichier .py (relatif au dossier de travail)"
+                        },
+                        "code": {
+                          "description": "code Python inline (alternative à script)"
+                        },
+                        "args": {
+                          "description": "arguments passés au script (liste YAML ou chaîne)"
+                        },
+                        "cwd": {
+                          "description": "dossier d'exécution (défaut : dossier de travail)"
+                        },
+                        "timeout": {
+                          "description": "secondes avant arrêt du processus (défaut 60)",
+                          "type": [
+                            "integer",
+                            "string"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "title": "shell",
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "shell",
+                          "description": "Exécute une commande shell (cmd.exe sous Windows, bash ailleurs)."
+                        },
+                        "description": {
+                          "description": "libellé affiché dans l'interface"
+                        },
+                        "cmd": {
+                          "description": "commande exécutée par cmd.exe (Windows) ou bash ; sorties : output, stdout, stderr, returncode"
+                        },
+                        "timeout": {
+                          "description": "secondes avant arrêt du processus (défaut 60)",
+                          "type": [
+                            "integer",
+                            "string"
+                          ]
+                        },
+                        "shell": {
+                          "description": "shell explicite : « bash », « sh » ou « pwsh » (défaut : le shell du système)"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "cmd"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "title": "transform",
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "transform",
+                          "description": "Évalue une expression Python pour transformer des données."
+                        },
+                        "description": {
+                          "description": "libellé affiché dans l'interface"
+                        },
+                        "expression": {
+                          "description": "expression Python évaluée ; les {{variables}} y sont insérées comme des données (échappées), jamais comme du code"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "expression"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "title": "workflow",
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "workflow",
+                          "description": "Exécute un autre workflow comme une étape ; sortie : le message de son étape end."
+                        },
+                        "description": {
+                          "description": "libellé affiché dans l'interface"
+                        },
+                        "path": {
+                          "description": "fichier du sous-workflow, relatif au dossier du workflow parent (sans {{variable}})"
+                        },
+                        "inputs": {
+                          "description": "valeurs des entrées du sous-workflow : un dictionnaire {nom: valeur}, dont les noms sont déclarés dans son bloc « inputs »",
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "path"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "max_workers": {
+                "description": "nombre maximal de branches exécutées en même temps (entier ≥ 1 ; défaut : toutes, 4 au plus)",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "branches"
+            ],
+            "additionalProperties": false
+          },
+          {
             "title": "python",
             "type": "object",
             "properties": {

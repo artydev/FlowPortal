@@ -1,6 +1,6 @@
 # 08 · Étape parallel
 
-Référence : **P5** du document « FlowPortal : évolutions vers un moteur de graphe d'orchestration LLM » · Phase 3 · robustesse · statut : à faire
+Référence : **P5** du document « FlowPortal : évolutions vers un moteur de graphe d'orchestration LLM » · Phase 3 · robustesse · statut : fait
 
 ## Objectif
 
@@ -23,13 +23,13 @@ l'id de l'étape `parallel` (`{{collecte.meteo.output}}`).
 
 | # | Sous-étape | Tests | Statut |
 | --- | --- | --- | --- |
-| 01 | [Exécution des branches et résultats](01-execution/README.md) | 1 | à faire |
-| 02 | [Exécution réellement simultanée](02-simultaneite/README.md) | 1 | à faire |
-| 03 | [Échec d'une branche](03-erreurs/README.md) | 2 | à faire |
-| 04 | [Types interdits dans une branche](04-interdits/README.md) | 3 | à faire |
-| 05 | [Arrêt pendant les branches](05-annulation/README.md) | 1 | à faire |
-| 06 | [Événements par branche](06-evenements/README.md) | 1 | à faire |
-| 07 | [Limite de simultanéité (max_workers)](07-max-workers/README.md) | 1 | à faire |
+| 01 | [Exécution des branches et résultats](01-execution/README.md) | 1 | fait |
+| 02 | [Exécution réellement simultanée](02-simultaneite/README.md) | 1 | fait |
+| 03 | [Échec d'une branche](03-erreurs/README.md) | 2 | fait |
+| 04 | [Types interdits dans une branche](04-interdits/README.md) | 3 | fait |
+| 05 | [Arrêt pendant les branches](05-annulation/README.md) | 1 | fait |
+| 06 | [Événements par branche](06-evenements/README.md) | 1 | fait |
+| 07 | [Limite de simultanéité (max_workers)](07-max-workers/README.md) | 1 | fait |
 
 Lancer tous les tests de l'étape :
 
@@ -39,7 +39,8 @@ python evolution-graphe/lancer_tests.py 08-etape-parallele
 
 ## Exemples
 
-- [`exemples/collecte_parallele.yaml`](exemples/collecte_parallele.yaml)
+- [`exemples/collecte_parallele.yaml`](exemples/collecte_parallele.yaml) (commandes Linux)
+- `workflows/weather-2.yaml` : dix villes interrogées en même temps
 
 ## Points d'attention
 
@@ -50,6 +51,6 @@ python evolution-graphe/lancer_tests.py 08-etape-parallele
 
 ## Définition de « fini »
 
-- [ ] les 7 sous-étapes sont terminées
-- [ ] la suite existante passe toujours (`py -m unittest discover -s tests -p "test_*.py"`)
-- [ ] décision d'équipe : utile pour les workflows actuels, ou reporté (question ouverte du document)
+- [x] les 7 sous-étapes sont terminées
+- [x] la suite existante passe toujours (`py -m unittest discover -s tests -p "test_*.py"`)
+- [x] décision (D9) : utile, demandée par Artydev avec `weather-2.yaml` en parallèle

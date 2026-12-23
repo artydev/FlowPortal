@@ -1,6 +1,6 @@
 # 08.03 · Échec d'une branche
 
-Étape : [08 · Étape parallel](../README.md) · statut : à faire
+Étape : [08 · Étape parallel](../README.md) · statut : fait
 
 ## Objectif
 
@@ -28,4 +28,10 @@ python evolution-graphe/lancer_tests.py 08-etape-parallele/03-erreurs
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-23)
+
+- `output` donne les branches en échec et leur raison : `1 branche en échec sur 2 : ko (disque plein)`.
+- Une exception dans un nœud (adresse invalide, délai dépassé) devient l'échec de sa branche ; les autres continuent.
+- Tests : classe `ErreursTests`.

@@ -1,6 +1,6 @@
 # 08.06 · Événements par branche
 
-Étape : [08 · Étape parallel](../README.md) · statut : à faire
+Étape : [08 · Étape parallel](../README.md) · statut : fait
 
 ## Objectif
 
@@ -27,5 +27,13 @@ python evolution-graphe/lancer_tests.py 08-etape-parallele/06-evenements
 
 ## Fini quand
 
-- [ ] tests verts
-- [ ] affichage vérifié dans le portail
+- [x] tests verts
+- [x] affichage vérifié dans le portail
+
+## Réalisation (2026-12-23)
+
+- Nouvel événement `branches_start`, puis `step_start` / `step_done` / `step_error` avec l'id `collecte/<branche>` et `parent`.
+- Tous les événements partent du fil du moteur : l'interface et l'historique n'en reçoivent jamais deux à la fois.
+- Portail : branches côte à côte pendant le lancement, sous l'étape dans le résultat. Après un arrêt, tout ce qui était en cours
+  est marqué arrêté. Vérifié dans Chromium.
+- Tests : classe `EvenementsTests`, et 1 test JavaScript.

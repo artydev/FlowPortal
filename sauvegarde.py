@@ -167,7 +167,11 @@ class RepriseRefusee(Exception):
 
 def non_rejouable(step: dict, dossier_workflow) -> bool:
     """L'étape a-t-elle pu agir hors du workflow avant d'être interrompue ?"""
-    return any(s.get("type") in NON_REJOUABLES for s in schema.etapes_incluses({"steps": [step]}, dossier_workflow))
+    etapes = schema.etapes_incluses({"steps": [step]}, dossier_workflow)
+    types = [s.get("type") for s in etapes]
+    # L'agent d'une branche parallel est en lecture seule : le rejouer ne risque rien.
+    lecteurs = sum(b.get("type") == "agent" for s in etapes for b in schema.etapes_des_branches(s))
+    return types.count("agent") > lecteurs or any(t in NON_REJOUABLES for t in types if t != "agent")
 
 
 def charger(dossier, run_id, texte: str, dossier_workflow, forcer: bool = False) -> dict:

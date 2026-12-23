@@ -2,10 +2,15 @@
 
 Variables : FAKE_LOG (fichier où écrire la ligne de commande reçue), FAKE_MODE = crash | hang | slow | silent | normal,
 FAKE_MEM=1 (crée le dossier de mémoire `--mem`, comme le vrai), FAKE_ANCIEN=1 (version sans `--read-only`, qui l'ignore sans
-rien dire, comme le vrai), FAKE_AIDES (fichier où ajouter une ligne à chaque `--help`)."""
+rien dire, comme le vrai), FAKE_AIDES (fichier où ajouter une ligne à chaque `--help`), FAKE_SUIVI (fichier où ajouter
+« début » et « fin » de chaque question, avec le port et `--read-only`).
+
+L'instruction peut dire quoi faire : [attends 1.5], [réponds …], [puis …] (réponse aux questions suivantes), [erreur …],
+[coupe] (ferme la connexion sans finir), [meurs] (le processus s'arrête)."""
 import argparse
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -46,16 +51,38 @@ if mode == "slow":
     time.sleep(float(os.environ.get("FAKE_DELAY", "1.5")))
 
 
+questions = 0
+
+
+def suivre(quoi):
+    if os.environ.get("FAKE_SUIVI"):
+        with open(os.environ["FAKE_SUIVI"], "a", encoding="utf-8") as f:
+            f.write(json.dumps({"quoi": quoi, "port": args.port, "pid": os.getpid(),
+                                "lecture_seule": "--read-only" in sys.argv}) + "\n")
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
     def do_POST(self):
-        lire_prompt(self)
+        global questions
+        ordres = dict(re.findall(r"\[(\w+) ?([^\]]*)\]", lire_prompt(self) or ""))
         if self.headers.get("Authorization") != f"Bearer {args.api_key}":
             self.send_response(401); self.end_headers(); return
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
-        for kind, data in (("thought", "réponse du faux CSAgent"), ("done", "")):
+        questions += 1
+        suivre("début")
+        time.sleep(float(ordres.get("attends", 0)))
+        suivre("fin")
+        if "meurs" in ordres:
+            print("plus de mémoire", flush=True)
+            os._exit(7)
+        reponse = ordres.get("réponds", "réponse du faux CSAgent")
+        if questions > 1:
+            reponse = ordres.get("puis", reponse)
+        fin = [] if "coupe" in ordres else [("error", ordres["erreur"])] if "erreur" in ordres else [("done", "")]
+        for kind, data in [("thought", reponse), *fin]:
             self.wfile.write(b"data: " + json.dumps({"type": kind, "data": data}).encode() + b"\n\n"); self.wfile.flush()
         if mode == "silent":
             threading.Event().wait(300)

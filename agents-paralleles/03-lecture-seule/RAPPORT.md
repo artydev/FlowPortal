@@ -1,6 +1,6 @@
 # Rapport · Étape 03 · Agents en lecture seule
 
-Date : 2026-12-23 · Statut : **codé et testé**, reste un essai sur le PC · Branches : `claude/project-thread-7iwdel` dans les deux
+Date : 2026-12-23 · Statut : **terminée**, essayée sur le PC, CSAgent 0.9.24 publié · Branches : `claude/project-thread-7iwdel` dans les deux
 dépôts, vers `main` pour CSAgent et vers `evolution-agents` pour FlowPortal
 
 ## En bref
@@ -48,9 +48,13 @@ adresse. Proposition : les garder, car une recherche ou une relecture en a souve
 1. **CSAgent écrit toujours sa mémoire** ; pour un agent dédié, elle est dans `tmp/agents/` et effacée à la fin.
 2. **Un défaut plus ancien de CSAgent, non corrigé ici** : la limite au dossier de travail compare le début du chemin. Depuis
    `c:\temp\projet`, un agent peut donc aussi lire `c:\temp\projet-2`. À corriger à part.
-3. **Non essayés** : Windows et le vrai modèle.
+3. Pendant l'essai sur le PC, le vrai modèle a vu qu'il était en lecture seule et n'a pas tenté d'écrire. Le blocage d'un appel
+   forcé est donc prouvé par les tests et le faux modèle, pas par cet essai.
 
 ## Essai sur le PC
+
+**Résultat, 2026-12-23** (Windows, vrai modèle, CSAgent 0.9.24) : 2/2 `OK`, « Tout est bon. ». L'agent a lu le fichier, et les
+fichiers sont restés intacts. Outils appelés : `list_dir` et `read_file`.
 
 Compiler la nouvelle version de CSAgent, dans son dossier :
 
@@ -75,4 +79,4 @@ pose deux questions au modèle. Il doit afficher deux lignes `OK`, puis « Tout 
 
 ## Suite
 
-Publier CSAgent 0.9.24, puis étape 04 : `type: agent` dans une branche `parallel`.
+Étape 04 : `type: agent` dans une branche `parallel`.

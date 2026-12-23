@@ -827,6 +827,45 @@
                 "additionalProperties": {
                   "oneOf": [
                     {
+                      "title": "agent",
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "agent",
+                          "description": "Envoie une instruction à CSAgent et suit son raisonnement en direct ; sortie : sa dernière réponse."
+                        },
+                        "description": {
+                          "description": "libellé affiché dans l'interface"
+                        },
+                        "prompt": {
+                          "description": "instruction en langage naturel envoyée à CSAgent"
+                        },
+                        "timeout": {
+                          "description": "secondes sans donnée avant abandon (défaut 180)",
+                          "type": [
+                            "integer",
+                            "string"
+                          ]
+                        },
+                        "auto_confirm": {
+                          "description": "true = approuver automatiquement les demandes de confirmation de CSAgent",
+                          "type": [
+                            "boolean",
+                            "string"
+                          ]
+                        },
+                        "output_schema": {
+                          "description": "schéma (sous-ensemble de JSON Schema : type, required, properties, enum, minimum, maximum, items) de l'objet JSON que CSAgent doit renvoyer ; l'objet vérifié se lit avec {{id.data.champ}}",
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "prompt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
                       "title": "file_read",
                       "type": "object",
                       "properties": {
@@ -1163,7 +1202,7 @@
                 }
               },
               "max_workers": {
-                "description": "nombre maximal de branches exécutées en même temps (entier ≥ 1 ; défaut : toutes, 4 au plus)",
+                "description": "nombre maximal de branches exécutées en même temps (entier ≥ 1 ; défaut : toutes, 4 au plus) ; jamais plus de 3 agents à la fois",
                 "type": "integer"
               }
             },

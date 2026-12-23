@@ -1,6 +1,6 @@
 # Agents en parallèle : étude et feuille de route
 
-Date : 2026-12-23 · Statut : **étapes 00 à 04 terminées, étape 05 codée et testée, à essayer sur le PC** · Fait suite à l'étape 08 de
+Date : 2026-12-23 · Statut : **étapes 00 à 05 terminées : l'objectif est atteint ; étapes 06 à 08 facultatives** · Fait suite à l'étape 08 de
 [`evolution-graphe/`](../evolution-graphe/AVANCEMENT.md)
 
 ## En bref
@@ -104,7 +104,7 @@ flowchart LR
 | 02 | [Un CSAgent par agent](02-agent-dedie/README.md) | 1 · préparer | 00 | 5/5 | fait |
 | 03 | [Agents en lecture seule](03-lecture-seule/README.md) | 1 · préparer | — | 3/3 | fait |
 | 04 | [Étape `agent` dans une branche `parallel`](04-branches-agent/README.md) | 2 · agents lecteurs | 01, 02, 03 | 6/6 | fait |
-| 05 | [Suivi dans le portail et exemple complet](05-portail/README.md) | 2 · agents lecteurs | 04 | 4/4 | codé et testé, reste l'essai sur le PC |
+| 05 | [Suivi dans le portail et exemple complet](05-portail/README.md) | 2 · agents lecteurs | 04 | 4/4 | fait |
 | 06 | [Coût par agent](06-cout/README.md) | 3 · facultatif | 05 | 0/3 | à faire |
 | 07 | [Plusieurs accords en même temps](07-accords/README.md) | 3 · facultatif | 05 | 0/4 | à faire |
 | 08 | [Agents qui écrivent](08-agents-qui-ecrivent/README.md) | 3 · facultatif | 07 | 0/4 | à faire |

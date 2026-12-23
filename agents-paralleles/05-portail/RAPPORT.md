@@ -1,6 +1,6 @@
 # Rapport · Étape 05 · Suivi des agents dans le portail, exemple complet
 
-Date : 2026-12-23 · Statut : **codé et testé**, à essayer sur le PC · Branche : `claude/project-thread-uxnn14`, vers `evolution-agents`
+Date : 2026-12-23 · Statut : **fait**, essayé sur le PC · Branche : `claude/project-thread-uxnn14`, vers `evolution-agents`
 
 ## En bref
 
@@ -35,8 +35,7 @@ Pendant une étape `parallel`, on voit maintenant ce que fait chaque agent : sa 
 
 ## À savoir
 
-1. **Non essayé** : Windows, le vrai modèle, l'exécutable compilé. La qualité de la synthèse n'est donc pas encore connue : le faux modèle
-   récite des réponses écrites d'avance.
+1. **Non essayé** : l'exécutable compilé.
 2. Si le modèle appelle un outil sans rien dire, seule la ligne de l'outil change.
 3. Dans le panneau du portail, trois branches s'affichent sur deux colonnes, la troisième en dessous : il est trop étroit pour trois.
 4. Les réflexions ne sont pas gardées dans l'historique, seulement la réponse de chaque agent.
@@ -55,7 +54,9 @@ py app.py
 Ouvrir **revue parallele**, garder `nodes/http_node.py` ou indiquer un autre fichier du dossier, puis **Lancer**. Quatre questions sont
 posées au modèle. À vérifier : chaque agent montre ses propres lignes, et `tmp/revue_parallele.md` contient une synthèse utile.
 
+**Résultat, 2026-12-23** : « All went well » (tout s'est bien passé), sans autre détail.
+
 ## Suite
 
-L'objectif de la feuille de route est atteint dès que cet essai est bon. Les étapes 06 (coût par agent), 07 (accords simultanés) et 08
+L'objectif de la feuille de route est atteint. Les étapes 06 (coût par agent), 07 (accords simultanés) et 08
 (agents qui écrivent) sont facultatives : à décider après usage.

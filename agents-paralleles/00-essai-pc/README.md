@@ -1,6 +1,6 @@
 # 00 · Essai sur le PC et décisions
 
-Phase 0 · statut : en cours · dépend de : rien
+Phase 0 · statut : fait ([rapport](RAPPORT.md)) · dépend de : rien
 
 ## Objectif
 
@@ -36,5 +36,5 @@ Fait le 2026-12-23 : voir A1 à A5 dans le [README](../README.md). A3 (3 agents)
 
 ## Fini quand
 
-- [ ] le bilan avec 3 agents est connu
+- [x] le bilan avec 3 agents est connu : 2,6 fois plus vite ensemble
 - [x] A1 à A5 sont décidées

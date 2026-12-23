@@ -11,12 +11,12 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
-from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from formulaire import lire_prompt  # noqa: E402
 import engine  # noqa: E402
 import nodes.agent_node  # noqa: E402
 import sortie_structuree as ss  # noqa: E402
@@ -136,8 +136,8 @@ class AgentTests(unittest.TestCase):
             def log_message(self, *a):
                 pass
 
-            def do_GET(self):
-                test.prompts.append(parse_qs(urlparse(self.path).query)["prompt"][0])
+            def do_POST(self):
+                test.prompts.append(lire_prompt(self))
                 self.send_response(200)
                 self.end_headers()
                 kind, data = test.reponses.pop(0)

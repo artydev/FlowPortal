@@ -1,6 +1,6 @@
 # Agents en parallèle : étude et feuille de route
 
-Date : 2026-12-23 · Statut : **étude terminée, rien n'est encore codé** · Fait suite à l'étape 08 de
+Date : 2026-12-23 · Statut : **étude, étapes 00 et 01 terminées** · Fait suite à l'étape 08 de
 [`evolution-graphe/`](../evolution-graphe/AVANCEMENT.md)
 
 ## En bref
@@ -34,7 +34,8 @@ steps:
 ## Ce que l'étude a montré
 
 Essais faits sous Linux avec le vrai CSAgent (dépôt `artydev/CSAgent`, version `44e7a2a`, compilé en exécutable natif) et un **faux
-modèle** qui répond en 2 s. Le vrai modèle et Windows restent à essayer : c'est l'[étape 00](00-essai-pc/README.md).
+modèle** qui répond en 2 s. L'[essai sur le PC](00-essai-pc/RAPPORT.md), avec le vrai modèle sous Windows, confirme le gain : trois agents
+répondent en 2,6 s ensemble, contre 6,7 s l'un après l'autre.
 
 ### Un CSAgent partagé, ou un CSAgent par agent
 
@@ -57,8 +58,8 @@ branche.
 
 | Constat | Vérifié par | Étape |
 | --- | --- | --- |
-| Une instruction de plus de **8 000 caractères environ** est refusée (HTTP 414), car elle part dans l'adresse. Un accent en compte 6. Une synthèse de plusieurs avis dépasse vite cette limite. **Concerne déjà les workflows actuels.** | essai : 7 900 passe, 8 300 échoue ; en POST, 200 000 passent | 01 |
-| Après **10 minutes**, le portail affiche une erreur et accepte un nouveau lancement, mais l'ancien **continue en arrière-plan**. **Concerne déjà les workflows actuels.** | essai avec une limite de 1 s : l'étape suivante s'exécute quand même | 01 |
+| Une instruction de plus de **8 000 caractères environ** est refusée (HTTP 414), car elle part dans l'adresse. Un accent en compte 6. Une synthèse de plusieurs avis dépasse vite cette limite. **Concerne déjà les workflows actuels.** | essai : 7 900 passe, 8 300 échoue ; en POST, 200 000 passent | 01, **corrigé** |
+| Après **10 minutes**, le portail affiche une erreur et accepte un nouveau lancement, mais l'ancien **continue en arrière-plan**. **Concerne déjà les workflows actuels.** | essai avec une limite de 1 s : l'étape suivante s'exécute quand même | 01, **corrigé** |
 | `AgentWorker` ne gère qu'un processus (un fichier pid, un journal, une adresse globale) | lecture de `csagent_worker.py` | 02 |
 | Dans une branche, les réflexions de l'agent partent dans la console, pas dans le portail | prototype | 05 |
 | Deux accords demandés en même temps : le premier n'est jamais reçu et finit en refus | essai | 07 |
@@ -98,8 +99,8 @@ flowchart LR
 
 | # | Étape | Phase | Dépend de | Sous-étapes | Statut |
 | --- | --- | --- | --- | --- | --- |
-| 00 | [Essai sur le PC et décisions](00-essai-pc/README.md) | 0 · vérifier | — | 1/2 | en cours |
-| 01 | [Socle : longues instructions, longs lancements](01-socle/README.md) | 1 · préparer | — | 0/2 | à faire |
+| 00 | [Essai sur le PC et décisions](00-essai-pc/README.md) | 0 · vérifier | — | 2/2 | fait |
+| 01 | [Socle : longues instructions, longs lancements](01-socle/README.md) | 1 · préparer | — | 2/2 | fait |
 | 02 | [Un CSAgent par agent](02-agent-dedie/README.md) | 1 · préparer | 00 | 0/5 | à faire |
 | 03 | [Agents en lecture seule](03-lecture-seule/README.md) | 1 · préparer | — | 0/3 | à faire |
 | 04 | [Étape `agent` dans une branche `parallel`](04-branches-agent/README.md) | 2 · agents lecteurs | 01, 02, 03 | 0/6 | à faire |
@@ -118,7 +119,7 @@ Prises par Artydev le 2026-12-23.
 | --- | --- | --- | --- | --- |
 | A1 | Un processus par agent, ou des sessions dans CSAgent ? | un processus par agent | 02 | un processus par agent |
 | A2 | Ajouter une option `--read-only` à CSAgent ? | oui : sans elle, la lecture seule n'est qu'une consigne au modèle | 03 | oui, ajouter `--read-only` |
-| A3 | Combien d'agents en même temps, au plus ? | 3, à ajuster après l'étape 00 | 04 | 3 agents en même temps |
+| A3 | Combien d'agents en même temps, au plus ? | 3, à ajuster après l'étape 00 | 04 | 3 agents en même temps, confirmé par l'essai |
 | A4 | Si un agent échoue ? | comme pour `parallel` aujourd'hui : les autres finissent, l'étape est en erreur ; `continue_on_error` laisse la synthèse se faire | 04 | l'étape est en erreur, les autres agents continuent |
 | A5 | Autoriser aussi `route` et les sous-workflows avec agent dans une branche ? | pas dans la première version | 04 | pas de routage dans cette version ; les sous-workflows avec agent restent exclus aussi, selon la proposition |
 

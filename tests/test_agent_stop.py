@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import nodes.agent_node  # noqa: F401,E402  (enregistre l'étape)
+from formulaire import lire_prompt  # noqa: E402
 from nodes import REGISTRY  # noqa: E402
 
 
@@ -30,7 +31,8 @@ class FakeCSAgent:
             def log_message(self, *args):
                 pass
 
-            def do_GET(self):
+            def do_POST(self):
+                lire_prompt(self)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.end_headers()

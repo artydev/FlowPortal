@@ -9,6 +9,8 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from formulaire import lire_prompt
+
 ap = argparse.ArgumentParser()
 ap.add_argument("--api", action="store_true")
 ap.add_argument("--yes", action="store_true")
@@ -37,7 +39,8 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def do_GET(self):
+    def do_POST(self):
+        lire_prompt(self)
         if self.headers.get("Authorization") != f"Bearer {args.api_key}":
             self.send_response(401); self.end_headers(); return
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()

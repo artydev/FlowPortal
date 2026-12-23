@@ -32,12 +32,12 @@ import http.client
 import json
 import os
 import queue
+import secrets
 import socket
 import threading
 import time
 from urllib.request import urlopen, Request
 from urllib.error   import URLError, HTTPError
-from urllib.parse   import quote
 import sortie_structuree
 from . import register
 
@@ -175,6 +175,29 @@ def _describe_call(tool: str, last_call: dict | None) -> str:
     return f" sur {detail}" if detail else ""
 
 
+def _requete(url: str, key: str, prompt: str) -> Request:
+    """POST /api/chat, l'instruction dans un formulaire : dans l'adresse, CSAgent la refuse (HTTP 414) au-delà de
+    8 000 caractères encodés environ, et un accent en compte 6."""
+    frontiere = f"FlowPortal-{secrets.token_hex(16)}"
+    corps = (f'--{frontiere}\r\nContent-Disposition: form-data; name="prompt"\r\n\r\n'
+             f"{prompt}\r\n--{frontiere}--\r\n").encode("utf-8")
+    return Request(f"{url}/api/chat", data=corps, method="POST",
+                   headers={"Authorization": f"Bearer {key}",
+                            "Content-Type": f"multipart/form-data; boundary={frontiere}"})
+
+
+def _refus(exc: HTTPError) -> str:
+    """Message pour une réponse HTTP d'erreur : la clé d'API pour 401 et 403, sinon la raison que donne CSAgent."""
+    msg = f"CSAgent a répondu HTTP {exc.code} ({exc.reason})"
+    if exc.code in (401, 403):
+        return f"{msg} — clé d'API ?"
+    try:
+        raison = exc.read(300).decode("utf-8", "replace").strip()
+    except Exception:                                          # noqa: BLE001
+        raison = ""
+    return f"{msg} : {raison}" if raison else msg
+
+
 def _post_confirm(url: str, key: str, approved: bool):
     """Answer a pending `confirm` event. Returns (ok, error_message)."""
     req = Request(
@@ -292,8 +315,7 @@ def _echange(params: dict, prompt: str) -> dict:
         if not ready:
             return {"output": why or "CSAgent n'est pas disponible.", "status": "error"}
 
-    endpoint = f"{url}/api/chat?prompt={quote(prompt, safe='')}"
-    req      = Request(endpoint, headers={"Authorization": f"Bearer {key}"})
+    req = _requete(url, key, prompt)
 
     thoughts: list[str] = []
     last_call: dict | None = None
@@ -452,7 +474,7 @@ def _echange(params: dict, prompt: str) -> dict:
         return {"output": msg, "status": "error"}
 
     except HTTPError as exc:
-        msg = f"CSAgent a répondu HTTP {exc.code} ({exc.reason}) — clé d'API ?"
+        msg = _refus(exc)
         _print_or_emit({"type": "agent_warning", "data": msg})
         return {"output": msg, "status": "error"}
 

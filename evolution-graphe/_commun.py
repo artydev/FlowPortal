@@ -21,7 +21,6 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
 
 __all__ = ["ROOT", "unittest", "Path", "tempfile", "json", "os",
            "exiger", "lancer", "verifier", "erreurs", "avertissements", "types_evenements",
@@ -156,11 +155,15 @@ class FauxCSAgent:
             def log_message(self, *a):
                 pass
 
-            def do_GET(self):
+            def do_POST(self):
+                corps = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                if self.path == "/api/confirm":
+                    self.send_response(200); self.end_headers(); self.wfile.write(b"true"); return
                 if self.headers.get("Authorization") != f"Bearer {faux.cle}":
                     self.send_response(401); self.end_headers(); return
-                q = parse_qs(urlparse(self.path).query)
-                faux.prompts.append((q.get("prompt") or [""])[0])
+                frontiere = self.headers["Content-Type"].split("boundary=")[1].encode()
+                champ = next(p for p in corps.split(b"--" + frontiere) if b'name="prompt"' in p)
+                faux.prompts.append(champ.partition(b"\r\n\r\n")[2].removesuffix(b"\r\n").decode("utf-8"))
                 i = min(len(faux.prompts) - 1, len(faux.reponses) - 1)
                 texte = faux.reponses[i]
                 self.send_response(200)
@@ -169,9 +172,6 @@ class FauxCSAgent:
                 for kind, data in (("thought", texte), ("done", "")):
                     self.wfile.write(b"data: " + json.dumps({"type": kind, "data": data}).encode() + b"\n\n")
                     self.wfile.flush()
-
-            def do_POST(self):
-                self.send_response(200); self.end_headers(); self.wfile.write(b"true")
 
         self._serveur = ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
         self._fil = threading.Thread(target=self._serveur.serve_forever, daemon=True)

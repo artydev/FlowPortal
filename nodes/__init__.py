@@ -40,4 +40,5 @@ from . import (   # noqa: E402, F401
     mcp_node,
     workflow_node,
     route_node,
+    parallel_node,
 )

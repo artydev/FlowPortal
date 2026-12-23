@@ -527,6 +527,22 @@ ol.step-list .sub-step-list {
   padding: 0 0 0 10px;
   border-left: 2px solid var(--line);
 }
+ol.step-list .sub-step-list.is-parallel:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+}
+ol.step-list .step-branch {
+  display: block;
+  padding: 0;
+}
+ol.step-list .step-branch small {
+  overflow-wrap: anywhere;
+}
+ol.step-list .step-branch > ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
 ol.step-list small {
   display: block;
   color: var(--mute);

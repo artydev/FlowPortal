@@ -314,10 +314,10 @@ function openGate(liveRun, stepId, gate) {
 }
 
 /**
- * Un sous-workflow démarre : ses étapes sont rangées sous l'étape qui l'appelle, avec un id
- * « appel/salut ». Un nouveau passage efface l'état du précédent.
+ * Un sous-workflow ou des branches (étape parallel) démarrent : leurs étapes sont rangées sous
+ * l'étape qui les lance, avec un id « appel/salut ». Un nouveau passage efface l'état du précédent.
  */
-function startSubWorkflow(liveRun, stepId, steps) {
+function startSubSteps(liveRun, stepId, steps) {
   const prefix = `${stepId}/`,
     withoutOld = (object) =>
       Object.fromEntries(
@@ -338,12 +338,33 @@ function startSubWorkflow(liveRun, stepId, steps) {
   };
 }
 
-/** Étapes des sous-workflows appelés par `stepId`, à plat dans l'ordre d'affichage : [{id, type, label, depth}]. */
+/** Arrêt : ce qui était en cours (plusieurs branches parfois) est marqué arrêté. */
+function stopRunningSteps(liveRun) {
+  return {
+    ...liveRun,
+    stepStates: Object.fromEntries(
+      Object.entries(liveRun.stepStates).map(([id, state]) => [
+        id,
+        state == "run" ? "stop" : state,
+      ]),
+    ),
+  };
+}
+
+/** Étapes des sous-workflows et branches lancés par `stepId`, à plat dans l'ordre d'affichage : [{id, type, label, depth}]. */
 function listSubSteps(liveRun, stepId, depth = 1) {
   return ((liveRun.subSteps || {})[stepId] || []).flatMap((step) => [
     { ...step, depth },
     ...listSubSteps(liveRun, step.id, depth + 1),
   ]);
+}
+
+/** Résultat de `listSubSteps` d'une étape parallel, une liste par branche : la branche, puis ses propres étapes. */
+function groupByBranch(subSteps) {
+  const groups = [];
+  for (const step of subSteps)
+    step.depth == 1 ? groups.push([step]) : groups[groups.length - 1].push(step);
+  return groups;
 }
 
 /**
@@ -377,9 +398,10 @@ function reduceLiveRunEvent(liveRun, event) {
     case "step_skip":
       return withStep("skip");
     case "subworkflow_start":
-      return startSubWorkflow(liveRun, stepId, event.steps);
+    case "branches_start":
+      return startSubSteps(liveRun, stepId, event.steps);
     case "workflow_cancelled":
-      return { ...(stepId ? withStep("stop") : liveRun), gate: null };
+      return { ...stopRunningSteps(stepId ? withStep("stop") : liveRun), gate: null };
     case "workflow_warning":
       return { ...liveRun, warnings: [...liveRun.warnings, event.message] };
     case "human_approval_required":
@@ -906,6 +928,7 @@ if (typeof module !== "undefined" && module.exports)
     createLiveRun,
     reduceLiveRunEvent,
     listSubSteps,
+    groupByBranch,
     findFailedStep,
     markRunSaved,
     closeGate,

@@ -1,6 +1,6 @@
 # 08.02 · Exécution réellement simultanée
 
-Étape : [08 · Étape parallel](../README.md) · statut : à faire
+Étape : [08 · Étape parallel](../README.md) · statut : fait
 
 ## Objectif
 
@@ -26,4 +26,9 @@ python evolution-graphe/lancer_tests.py 08-etape-parallele/02-simultaneite
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-23)
+
+- Des fils `daemon` plutôt que `ThreadPoolExecutor`, qui aurait fait attendre la fin des branches à la fermeture du portail.
+- Par défaut, toutes les branches en même temps, 4 au plus (`MAX_SIMULTANEES`).

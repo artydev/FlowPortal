@@ -16,7 +16,7 @@ STEP_KINDS = {
     "user_input": ("✍️", "Vous pose une question"), "mcp_call": ("🔌", "Utilise un outil"),
     "mcp_tools": ("🔌", "Utilise un outil"), "log": ("📄", "Note un message"), "end": ("✅", "Fin"),
     "transform": ("🔄", "Met en forme"), "workflow": ("🧩", "Lance un autre workflow"),
-    "route": ("🔀", "Choisit la suite (IA)"),
+    "route": ("🔀", "Choisit la suite (IA)"), "parallel": ("⏩", "Fait plusieurs choses en même temps"),
 }
 
 
@@ -44,6 +44,8 @@ _PARAMS = {"path": "le fichier", "prompt": "la consigne", "url": "l'adresse", "c
 # Une phrase vide signifie « ne pas montrer » (avertissement sans intérêt pour un non-technicien).
 _RULES = [
     (r"pas d'« id »", ""),
+    (r"branche .* interdit", "une des actions faites en même temps doit devenir une étape à part (question, validation, IA…)."),
+    (r": branche |« branches »|max_workers", "la liste des actions à faire en même temps est à compléter ou à corriger."),
     (r"paramètre obligatoire « ?(\w+) ?» manquant", "il manque {param} pour que cette étape fonctionne."),
     (r"sous-workflow|appel circulaire", "cette étape appelle un autre workflow qui est absent, en erreur, ou qui l'appelle lui-même."),
     (r"« inputs » doit|l'entrée « .* n'est pas déclarée", "une valeur transmise à l'autre workflow n'est pas reconnue."),

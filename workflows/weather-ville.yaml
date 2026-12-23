@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=../csflow.schema.json
-# Sous-workflow : appelé une fois par ville par weather-2.yaml (étapes « workflow »). Se lance aussi seul.
+# Sous-workflow : appelé une fois par ville par weather-2.yaml, en parallèle. Se lance aussi seul.
 name: "weather ville"
 category: Démo
 description: Récupère la météo actuelle d'une ville (Open‑Meteo) et l'enregistre dans tmp/weather_<ville>.json. Sous-workflow de « weather 2 ».

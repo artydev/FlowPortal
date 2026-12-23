@@ -1,72 +1,28 @@
 # yaml-language-server: $schema=../csflow.schema.json
 name: "weather 2"
 category: Démo
-description: Récupère la météo de Paris, Cuvergnon, Bordeaux, Lyon, Lille et Marseille, génère une page HTML combinée au thème bleu "award‑winning" et l'ouvre dans le navigateur par défaut (Windows et Linux).
+description: Récupère en même temps la météo de 10 villes françaises, génère une page HTML combinée au thème bleu "award‑winning" et l'ouvre dans le navigateur par défaut (Windows et Linux).
 
 steps:
 
-  # ── 1 à 10. météo de chaque ville : le même sous-workflow (récupération + tmp/weather_<ville>.json) ──
-  - id: paris
-    type: workflow
-    description: Météo Paris (Open‑Meteo)
-    path: weather-ville.yaml
-    inputs: {ville: paris, latitude: "48.8566", longitude: "2.3522"}
+  # ── 1. météo des 10 villes, 5 à la fois : le même sous-workflow (récupération + tmp/weather_<ville>.json) ──
+  - id: meteo
+    type: parallel
+    description: Météo de 10 villes (Open‑Meteo), en même temps
+    max_workers: 5
+    branches:
+      paris: {type: workflow, path: weather-ville.yaml, description: Paris, inputs: {ville: paris, latitude: "48.8566", longitude: "2.3522"}}
+      cuvergnon: {type: workflow, path: weather-ville.yaml, description: Cuvergnon, inputs: {ville: cuvergnon, latitude: "49.17432", longitude: "2.98942"}}
+      bordeaux: {type: workflow, path: weather-ville.yaml, description: Bordeaux, inputs: {ville: bordeaux, latitude: "44.84124", longitude: "-0.58046"}}
+      lyon: {type: workflow, path: weather-ville.yaml, description: Lyon, inputs: {ville: lyon, latitude: "45.74906", longitude: "4.84789"}}
+      lille: {type: workflow, path: weather-ville.yaml, description: Lille, inputs: {ville: lille, latitude: "50.63391", longitude: "3.05512"}}
+      marseille: {type: workflow, path: weather-ville.yaml, description: Marseille, inputs: {ville: marseille, latitude: "43.29695", longitude: "5.38107"}}
+      nantes: {type: workflow, path: weather-ville.yaml, description: Nantes, inputs: {ville: nantes, latitude: "47.21837", longitude: "-1.55362"}}
+      limoges: {type: workflow, path: weather-ville.yaml, description: Limoges, inputs: {ville: limoges, latitude: "45.8315", longitude: "1.2578"}}
+      strasbourg: {type: workflow, path: weather-ville.yaml, description: Strasbourg, inputs: {ville: strasbourg, latitude: "48.5734", longitude: "7.7521"}}
+      valenciennes: {type: workflow, path: weather-ville.yaml, description: Valenciennes, inputs: {ville: valenciennes, latitude: "50.3592", longitude: "3.5250"}}
 
-  - id: cuvergnon
-    type: workflow
-    description: Météo Cuvergnon (Open‑Meteo)
-    path: weather-ville.yaml
-    inputs: {ville: cuvergnon, latitude: "49.17432", longitude: "2.98942"}
-
-  - id: bordeaux
-    type: workflow
-    description: Météo Bordeaux (Open‑Meteo)
-    path: weather-ville.yaml
-    inputs: {ville: bordeaux, latitude: "44.84124", longitude: "-0.58046"}
-
-  - id: lyon
-    type: workflow
-    description: Météo Lyon (Open‑Meteo)
-    path: weather-ville.yaml
-    inputs: {ville: lyon, latitude: "45.74906", longitude: "4.84789"}
-
-  - id: lille
-    type: workflow
-    description: Météo Lille (Open‑Meteo)
-    path: weather-ville.yaml
-    inputs: {ville: lille, latitude: "50.63391", longitude: "3.05512"}
-
-  - id: marseille
-    type: workflow
-    description: Météo Marseille (Open‑Meteo)
-    path: weather-ville.yaml
-    inputs: {ville: marseille, latitude: "43.29695", longitude: "5.38107"}
-
-  - id: nantes
-    type: workflow
-    description: Météo Nantes (Open‑Meteo)
-    path: weather-ville.yaml
-    inputs: {ville: nantes, latitude: "47.21837", longitude: "-1.55362"}
-
-  - id: limoges
-    type: workflow
-    description: Météo Limoges (Open‑Meteo)
-    path: weather-ville.yaml
-    inputs: {ville: limoges, latitude: "45.8315", longitude: "1.2578"}
-
-  - id: strasbourg
-    type: workflow
-    description: Météo Strasbourg (Open‑Meteo)
-    path: weather-ville.yaml
-    inputs: {ville: strasbourg, latitude: "48.5734", longitude: "7.7521"}
-
-  - id: valenciennes
-    type: workflow
-    description: Météo Valenciennes (Open‑Meteo)
-    path: weather-ville.yaml
-    inputs: {ville: valenciennes, latitude: "50.3592", longitude: "3.5250"}
-
-  # ── 11. script de génération HTML combinée ──────────────────────────────────
+  # ── 2. script de génération HTML combinée ──────────────────────────────────
   - id: write_script
     type: file_write
     description: Écriture du script Python qui crée la page HTML combinée et imprime son chemin file://
@@ -176,13 +132,13 @@ steps:
       # Imprime le chemin absolu file:// pour l'ouverture dans le navigateur
       print(out_path.resolve().as_uri())
 
-  # ── 12. exécuter le script (génère le HTML et imprime le chemin file://) ─────
+  # ── 3. exécuter le script (génère le HTML et imprime le chemin file://) ─────
   - id: generate_html
     type: python
     description: Génération de la page HTML combinée et impression du chemin file://
     script: 'tmp/paris_cuvergnon_to_html.py'
 
-  # ── 13. ouvrir la page dans le navigateur par défaut (Windows et Linux) ──────
+  # ── 4. ouvrir la page dans le navigateur par défaut (Windows et Linux) ──────
   - id: open_html
     type: python
     description: Ouverture de la page combinée dans le navigateur par défaut
@@ -192,7 +148,7 @@ steps:
       if not webbrowser.open("{{generate_html.output}}".strip()):
           print("Aucun navigateur lancé : ouvrez tmp/weather_paris_cuvergnon.html")
 
-  # ── 14. fin ────────────────────────────────────────────────────────────────
+  # ── 5. fin ────────────────────────────────────────────────────────────────
   - id: done
     type: log
     level: success

@@ -10,7 +10,7 @@ Step YAML:
       type: log
       message: "{{appel.output}} / {{appel.steps.compter.output}}"
 
-Le sous-workflow tourne dans le même fil que son parent, avec les mêmes rappels (événements, validations,
+Le sous-workflow tourne dans le même fil que l'étape qui l'appelle (celui d'une branche, dans une étape parallel), avec les mêmes rappels (événements, validations,
 saisies, arrêt, bac à sable) : voir WorkflowEngine.sous_moteur().
 """
 
@@ -55,7 +55,8 @@ def workflow(params: dict) -> dict:
     if raison:
         return {"output": raison, "steps": {}, "status": "error"}
     try:
-        enfant = moteur.sous_moteur(chemin, params.get("inputs") or {}, params["_step_id"])
+        enfant = moteur.sous_moteur(chemin, params.get("inputs") or {}, params["_step_id"],
+                                    cancel=params.get("_cancel"), emettre=params.get("_emettre"))
     except Exception as exc:                      # YAML invalide, encodage, fichier qui n'est pas un workflow
         premiere_ligne = (str(exc).splitlines() or [type(exc).__name__])[0]
         return {"output": f"sous-workflow illisible : {chemin.name} ({premiere_ligne})", "steps": {}, "status": "error"}

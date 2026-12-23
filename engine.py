@@ -181,6 +181,7 @@ class WorkflowEngine:
                  sandbox_roots=None,
                  sandbox_for=None,
                  checkpoint_dir=None,
+                 resume_from=None,
                  _parent=None):
         """
         event_callback : callable(event: dict) — UI event bus (optional)
@@ -199,6 +200,8 @@ class WorkflowEngine:
                          l'appelle n'est pas restreint : un brouillon reste sous bac à sable même appelé par un autre
         checkpoint_dir : dossier des sauvegardes : l'état du lancement y est tenu à jour dans <run_id>/state.json
                          (voir sauvegarde.py) ; None = rien n'est écrit
+        resume_from    : run_id d'un lancement sauvegardé dans checkpoint_dir : il repart de l'étape suivante, avec
+                         le même run_id. Ses entrées sont celles de la sauvegarde (`inputs` est ignoré)
         _parent        : WorkflowEngine — moteur appelant, pour un sous-workflow (voir sous_moteur)
         """
         path = Path(workflow_path)
@@ -220,13 +223,15 @@ class WorkflowEngine:
         self._sandbox_roots = sandbox_roots
         self._sandbox_for   = sandbox_for
         self._checkpoint_dir = checkpoint_dir
+        self._resume_from = resume_from
         self._debut = time.time()
+        self._verrou = None
 
         # Built-in run identifier — stable for the whole execution, path-safe
         _wf_name = re.sub(r"[^\w\-]", "_", (self.wf.get("name") or "run")).strip("_") or "run"
         # suffixe aléatoire : deux lancements dans la même seconde ne partagent ni sauvegarde, ni output/{{run_id}}/
         _run_id = f"{_wf_name}_{datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}_{uuid.uuid4().hex[:6]}"
-        self.ctx["run_id"] = {"output": _run_id}
+        self.ctx["run_id"] = {"output": resume_from or _run_id}
 
         # Pre-seed ctx with workflow inputs
         for k, v in (self.wf.get("inputs") or {}).items():
@@ -303,6 +308,31 @@ class WorkflowEngine:
             sauvegarde.supprimer(self._checkpoint_dir, self.run_id)
             self._checkpoint_dir = None
             self._avertir(f"sauvegarde impossible ({exc}) : ce lancement ne pourra pas être repris")
+
+    def _verrouiller(self) -> None:
+        """Réserve la sauvegarde de ce lancement jusqu'à la fin de run(). Lève sauvegarde.DejaEnCours."""
+        if self._checkpoint_dir is None:
+            return
+        try:
+            self._verrou = sauvegarde.Verrou(self._checkpoint_dir, self.run_id)
+        except OSError as exc:
+            self._checkpoint_dir = None
+            self._avertir(f"sauvegarde impossible ({exc}) : ce lancement ne pourra pas être repris")
+
+    def _reprendre(self) -> dict:
+        """Recharge l'état du lancement `resume_from`. Lève sauvegarde.RepriseRefusee."""
+        dossier, run_id = self._checkpoint_dir, self._resume_from
+        try:
+            if dossier is None or sauvegarde.lire(dossier, run_id) is None:
+                raise sauvegarde.RepriseRefusee("aucune sauvegarde pour ce lancement : relancez le workflow")
+            self._verrouiller()
+        except sauvegarde.DejaEnCours:
+            raise sauvegarde.RepriseRefusee("ce lancement est encore en cours d'exécution") from None
+        repris = sauvegarde.charger(dossier, run_id, self._text)
+        self.ctx = {**repris["ctx"], "run_id": {"output": run_id}}
+        self.visits = dict(repris["visits"])
+        self._debut = repris.get("debut", self._debut)
+        return repris
 
     def _avertir(self, message: str) -> None:
         print(c(YLW, f"  ⚠  {message}"))
@@ -412,6 +442,8 @@ class WorkflowEngine:
         try:
             return self._run()
         finally:
+            if self._verrou:
+                self._verrou.liberer()
             if self._parent is None:              # un sous-workflow laisse ouverts les serveurs MCP de son parent
                 try:                              # ferme les serveurs MCP ouverts par ce workflow
                     import mcp_client
@@ -430,7 +462,8 @@ class WorkflowEngine:
         index = self._build_index(steps)
 
         self._emit({"type": "workflow_start", "name": name,
-                    "description": desc.strip(),
+                    "description": desc.strip(), "run_id": self.run_id,
+                    **({"resumed": True} if self._resume_from else {}),
                     "total": len(steps), "steps": [
                         {"id": s.get("id", f"step_{i+1}"),
                          "type": s.get("type", "unknown"),
@@ -443,6 +476,16 @@ class WorkflowEngine:
                          "on_reject": s.get("on_reject")}
                         for i, s in enumerate(steps)
                     ]})
+
+        # ── reprise : avant tout contrôle, pour dire « modifié » plutôt que « invalide » si le fichier a changé ──
+        repris = None
+        if self._resume_from:
+            try:
+                repris = self._reprendre()
+            except sauvegarde.RepriseRefusee as exc:
+                print(c(RED, f"\n  ✗  Reprise impossible : {exc}\n"))
+                self._emit({"type": "workflow_error", "message": f"Reprise impossible : {exc}"})
+                return self._result("error", f"Reprise impossible : {exc}")
 
         # ── pré-contrôle du fichier : fautes de frappe, types inconnus, cibles manquantes ──
         issues = schema.check(self._text)
@@ -472,6 +515,11 @@ class WorkflowEngine:
         # Start from the first step
         current_id = steps[0].get("id", "step_1") if steps else None
         last_id    = None
+        if repris:
+            current_id, step_num = repris["current_id"], repris["step_num"]
+            print(c(CYN, f"  ↻  Reprise du lancement {self.run_id} à l'étape « {current_id} »\n"))
+        else:
+            self._verrouiller()
 
         while current_id:
             if self._stopped():

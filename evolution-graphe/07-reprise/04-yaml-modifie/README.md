@@ -1,6 +1,6 @@
 # 07.04 · Refus si le YAML a changé
 
-Étape : [07 · Sauvegarde et reprise d'un lancement](../README.md) · statut : à faire
+Étape : [07 · Sauvegarde et reprise d'un lancement](../README.md) · statut : fait
 
 ## Objectif
 
@@ -27,4 +27,12 @@ python evolution-graphe/lancer_tests.py 07-reprise/04-yaml-modifie
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-23)
+
+- `sauvegarde.charger()` compare les empreintes : « le workflow a été modifié depuis ce lancement : relancez-le ».
+- Le contrôle passe avant la validation du fichier : un YAML modifié et invalide est annoncé comme modifié.
+- Remettre le fichier dans son état d'origine rend la reprise possible ; un changement de fins de ligne ne compte pas.
+- Limite : l'empreinte ne couvre que le workflow lancé. Un sous-workflow modifié est exécuté dans sa nouvelle version.
+- 3 tests ajoutés (`tests/test_reprise.py`, classe `YamlModifieTests`).

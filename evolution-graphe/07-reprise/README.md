@@ -25,8 +25,8 @@ jusqu'au lendemain. Après chaque étape, le moteur écrit l'état du lancement 
 | --- | --- | --- | --- |
 | 01 | [Écriture de state.json](01-ecriture/README.md) | 3 | fait |
 | 02 | [Mise à jour après chaque étape](02-apres-chaque-etape/README.md) | 1 | fait |
-| 03 | [Reprise depuis l'étape suivante](03-reprise/README.md) | 1 | à faire |
-| 04 | [Refus si le YAML a changé](04-yaml-modifie/README.md) | 1 | à faire |
+| 03 | [Reprise depuis l'étape suivante](03-reprise/README.md) | 1 | fait |
+| 04 | [Refus si le YAML a changé](04-yaml-modifie/README.md) | 1 | fait |
 | 05 | [Masquage des secrets](05-secrets/README.md) | 1 | à faire |
 | 06 | [Étapes non rejouables](06-non-rejouables/README.md) | 2 | à faire |
 | 07 | [Bouton Reprendre dans le portail](07-portail/README.md) | manuel | à faire |

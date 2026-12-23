@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import threading
@@ -77,6 +78,13 @@ class Base(unittest.TestCase):
 
     def etat(self, moteur):
         return sauvegarde.lire(self.sauvegardes, moteur.run_id)
+
+    def refus(self, run_id, yaml_text=SIMPLE, **options):
+        _, ev, r = self.lancer(yaml_text, resume_from=run_id, **options)
+        self.assertEqual(self.demarrees(ev), [])
+        self.assertEqual(r["status"], "error")
+        self.assertEqual(r["message"], self.messages(ev, "workflow_error"))
+        return r["message"]
 
     @staticmethod
     def demarrees(evenements):
@@ -233,6 +241,157 @@ steps:
         m, _, _ = self.lancer("name: p\nsteps:\n  - id: appel\n    type: workflow\n    path: enfant.yaml\n")
         self.assertEqual([p.name for p in self.sauvegardes.iterdir()], [m.run_id])
         self.assertEqual(self.etat(m)["ctx"]["appel"]["steps"]["b"]["output"], "B")
+
+
+def arret_apres(step_id):
+    """Options qui arrêtent le lancement juste après l'étape `step_id`."""
+    stop = threading.Event()
+    return {"cancel": stop, "rappel": lambda ev: (ev["type"], ev.get("step_id")) == ("step_done", step_id) and stop.set()}
+
+
+# Lance un workflow dans un autre programme, qui s'arrête net (sans finally ni nettoyage) au démarrage de l'étape b
+PLANTAGE = """
+import os, sys
+sys.path.insert(0, sys.argv[1])
+import engine
+def rappel(ev):
+    if ev["type"] == "step_start" and ev["step_id"] == "b":
+        os._exit(9)
+engine.WorkflowEngine(sys.argv[2], event_callback=rappel, checkpoint_dir=sys.argv[3]).run()
+"""
+
+
+class RepriseTests(Base):
+    """07.03 : repartir de l'étape suivante."""
+
+    def test_reprise_apres_un_arret(self):
+        m1, _, _ = self.lancer(SIMPLE, **arret_apres("a"))
+        m2, ev, r = self.lancer(SIMPLE, resume_from=m1.run_id)
+        self.assertEqual(self.demarrees(ev), ["b", "fin"])
+        self.assertEqual((r["status"], r["message"]), ("done", "AB"))
+        self.assertEqual(m2.run_id, m1.run_id)
+        self.assertEqual((ev[0]["type"], ev[0]["resumed"], ev[0]["run_id"]), ("workflow_start", True, m1.run_id))
+        self.assertEqual([e["index"] for e in ev if e["type"] == "step_start"], [2, 3])
+
+    def test_lancement_normal_sans_resumed(self):
+        _, ev, _ = self.lancer(SIMPLE)
+        self.assertNotIn("resumed", ev[0])
+
+    def test_reprise_apres_un_plantage(self):
+        """programme tué pendant b : ni l'état ni le verrou ne bloquent la reprise"""
+        fichier = self.dossier / "wf.yaml"
+        fichier.write_text(SIMPLE, encoding="utf-8")
+        p = subprocess.run([sys.executable, "-c", PLANTAGE, str(ROOT), str(fichier), str(self.sauvegardes)],
+                           stdout=subprocess.DEVNULL, timeout=60)
+        self.assertEqual(p.returncode, 9)
+        run_id = next(self.sauvegardes.iterdir()).name
+        self.assertFalse(sauvegarde.en_cours_d_execution(self.sauvegardes, run_id))
+        _, ev, r = self.lancer(SIMPLE, resume_from=run_id)
+        self.assertEqual(self.demarrees(ev), ["b", "fin"])
+        self.assertEqual(r["message"], "AB")
+
+    def test_deux_reprises_de_suite(self):
+        m1, _, _ = self.lancer(SIMPLE, **arret_apres("a"))
+        self.lancer(SIMPLE, resume_from=m1.run_id, **arret_apres("b"))
+        _, ev, r = self.lancer(SIMPLE, resume_from=m1.run_id)
+        self.assertEqual(self.demarrees(ev), ["fin"])
+        self.assertEqual(r["message"], "AB")
+
+    def test_entrees_et_etat_restaures(self):
+        yaml_text = """
+name: complet
+inputs:
+  nom: Monde
+state:
+  vus: {type: list, reduce: append}
+steps:
+  - id: a
+    type: log
+    message: x
+    set: {vus: "{{a.output}}"}
+  - id: b
+    type: log
+    message: "{{nom}} {{state.vus}}"
+"""
+        m1, _, _ = self.lancer(yaml_text, inputs={"nom": "Ada"}, **arret_apres("a"))
+        m2, _, _ = self.lancer(yaml_text, resume_from=m1.run_id)
+        self.assertEqual(m2.ctx["b"]["output"], 'Ada ["x"]')
+
+    def test_max_visits_compte_les_passages_d_avant(self):
+        """b, interrompue à son seul passage autorisé, est refaite ; la boucle reste bornée"""
+        yaml_text = SIMPLE.replace("\"'B'\"", "\"'B'\"\n    max_visits: 1\n    next: b")
+        yaml_text = yaml_text.replace("transform\n    expression: \"'B'\"", "log\n    message: B")
+        stop = threading.Event()
+
+        def interrompue(params):
+            stop.set()
+            return {"output": "", "status": "error"}
+        with mock.patch.dict(engine.REGISTRY, {"log": interrompue}):
+            m1, _, _ = self.lancer(yaml_text, cancel=stop)
+        _, ev, r = self.lancer(yaml_text, resume_from=m1.run_id)
+        self.assertEqual(self.demarrees(ev), ["b"])
+        self.assertIn("max_visits (1)", r["message"])
+
+    def test_validation_reposee(self):
+        stop = threading.Event()
+
+        def attente():
+            stop.set()
+            return "rejected"
+        m1, _, _ = self.lancer(VALIDATION, cancel=stop, approval_wait=attente)
+        _, ev, r = self.lancer(VALIDATION, resume_from=m1.run_id, approval_wait=lambda: "approved")
+        self.assertEqual(self.demarrees(ev), ["v", "oui"])
+        self.assertEqual(r["message"], "accepté")
+
+    def test_sans_sauvegarde(self):
+        self.assertIn("aucune sauvegarde", self.refus("inconnu"))
+        self.assertIn("aucune sauvegarde", self.refus("../inconnu"))
+        self.assertIn("aucune sauvegarde", self.refus("inconnu", checkpoint_dir=None))
+        self.assertFalse((self.sauvegardes / "inconnu").exists())
+
+    def test_sauvegarde_abimee(self):
+        m, _, _ = self.lancer(SIMPLE, **arret_apres("a"))
+        sauvegarde.ecrire(self.sauvegardes, m.run_id, {**self.etat(m), "ctx": None})
+        self.assertIn("abîmée", self.refus(m.run_id))
+
+    def test_lancement_termine(self):
+        m, _, _ = self.lancer(SIMPLE)
+        self.assertIn("terminé", self.refus(m.run_id))
+
+    def test_lancement_encore_en_cours(self):
+        """une deuxième fenêtre du portail ne peut pas reprendre ce que la première exécute"""
+        vus = []
+
+        def rappel(ev):
+            if ev["type"] == "step_start" and ev["step_id"] == "b":
+                run_id = next(self.sauvegardes.iterdir()).name
+                vus.append(self.refus(run_id))
+        m, _, r = self.lancer(SIMPLE, rappel=rappel)
+        self.assertIn("encore en cours", vus[0])
+        self.assertEqual(r["status"], "done")
+        self.assertFalse(sauvegarde.en_cours_d_execution(self.sauvegardes, m.run_id))
+
+
+class YamlModifieTests(Base):
+    """07.04 : pas de reprise si le workflow a changé."""
+
+    def test_refus_puis_reprise_si_le_fichier_est_remis(self):
+        m, _, _ = self.lancer(SIMPLE, **arret_apres("a"))
+        self.assertIn("modifié", self.refus(m.run_id, SIMPLE.replace("'B'", "'C'")))
+        _, _, r = self.lancer(SIMPLE, resume_from=m.run_id)
+        self.assertEqual(r["message"], "AB")
+
+    def test_modifie_et_invalide(self):
+        m, _, _ = self.lancer(SIMPLE, **arret_apres("a"))
+        self.assertIn("modifié", self.refus(m.run_id, SIMPLE.replace("type: end", "type: fini")))
+
+    def test_fins_de_ligne_ignorees(self):
+        m, _, _ = self.lancer(SIMPLE, **arret_apres("a"))
+        (self.dossier / "wf.yaml").write_bytes(SIMPLE.replace("\n", "\r\n").encode("utf-8"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            r = engine.WorkflowEngine(str(self.dossier / "wf.yaml"), checkpoint_dir=self.sauvegardes,
+                                      resume_from=m.run_id).run()
+        self.assertEqual(r["message"], "AB")
 
 
 if __name__ == "__main__":

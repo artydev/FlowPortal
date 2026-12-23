@@ -5,7 +5,7 @@ Avec WorkflowEngine(…, checkpoint_dir=dossier), chaque lancement a son sous-do
 
     <dossier>/<run_id>/state.json
 
-state.json décrit le point de reprise, c'est-à-dire ce qu'il faut pour démarrer l'étape `current_id` :
+(et, pendant l'exécution, un fichier `verrou` : voir Verrou). state.json décrit le point de reprise, c'est-à-dire ce qu'il faut pour démarrer l'étape `current_id` :
 
     current_id   étape à exécuter (null : lancement terminé, rien à reprendre)
     en_cours     cette même étape si elle a commencé sans aller au bout, sinon null
@@ -16,6 +16,7 @@ state.json décrit le point de reprise, c'est-à-dire ce qu'il faut pour démarr
     fichier, debut   nom du workflow et heure de départ (secondes), pour l'historique
 """
 
+import errno
 import hashlib
 import json
 import os
@@ -24,7 +25,7 @@ from pathlib import Path
 
 import etat as _etat
 
-FICHIER = "state.json"
+FICHIER, VERROU = "state.json", "verrou"
 _RUN_ID = re.compile(r"[\w-]+")               # un seul nom de dossier : ni « / », ni « .. »
 
 
@@ -61,10 +62,75 @@ def lire(dossier, run_id) -> dict | None:
     return contenu if isinstance(contenu, dict) else None
 
 
+class DejaEnCours(Exception):
+    """Un autre moteur (ce programme, ou une autre fenêtre du portail) exécute déjà ce lancement."""
+
+
+class Verrou:
+    """Verrou d'un lancement en cours d'exécution, posé par le système sur <run_id>/verrou.
+
+    Il disparaît avec le programme, même tué ou planté : pas de « lancement en cours » fantôme après une coupure.
+    Sur un disque qui ne gère pas les verrous (certains partages réseau), il est sans effet."""
+
+    def __init__(self, dossier, run_id):
+        chemin = _dossier_run(dossier, run_id) / VERROU
+        chemin.parent.mkdir(parents=True, exist_ok=True)
+        self._fichier = open(chemin, "a+b")
+        try:
+            self._poser()
+        except OSError as exc:
+            if exc.errno in (errno.EACCES, errno.EAGAIN):
+                self._fichier.close()
+                raise DejaEnCours(run_id) from None
+
+    def _poser(self):
+        if os.name == "nt":
+            import msvcrt
+            self._fichier.seek(0)
+            msvcrt.locking(self._fichier.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(self._fichier, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def liberer(self) -> None:
+        self._fichier.close()                     # fermer le fichier lève le verrou
+
+
+def en_cours_d_execution(dossier, run_id) -> bool:
+    if not (_dossier_run(dossier, run_id) / VERROU).exists():
+        return False
+    try:
+        Verrou(dossier, run_id).liberer()
+    except DejaEnCours:
+        return True
+    except OSError:
+        pass
+    return False
+
+
+class RepriseRefusee(Exception):
+    """Reprise impossible ; le message, en français, est destiné à l'utilisateur."""
+
+
+def charger(dossier, run_id, texte: str) -> dict:
+    """État d'un lancement à reprendre avec le workflow `texte`. Lève RepriseRefusee si la reprise n'est pas possible."""
+    contenu = lire(dossier, run_id)
+    if contenu is None:
+        raise RepriseRefusee("aucune sauvegarde pour ce lancement : relancez le workflow")
+    if not isinstance(contenu.get("ctx"), dict) or not isinstance(contenu.get("visits"), dict) \
+            or not isinstance(contenu.get("step_num"), int):
+        raise RepriseRefusee("la sauvegarde de ce lancement est abîmée : relancez le workflow")
+    if contenu.get("yaml_sha256") != empreinte(texte):
+        raise RepriseRefusee("le workflow a été modifié depuis ce lancement : relancez-le")
+    if not contenu.get("current_id"):
+        raise RepriseRefusee("ce lancement est terminé : il n'y a rien à reprendre")
+    return contenu
+
+
 def supprimer(dossier, run_id) -> None:
     """Efface la sauvegarde d'un lancement (sans erreur si elle n'existe pas)."""
     rep = _dossier_run(dossier, run_id)
-    for nom in (FICHIER, FICHIER + ".tmp"):
+    for nom in (FICHIER, FICHIER + ".tmp", VERROU):
         try:
             (rep / nom).unlink()
         except OSError:

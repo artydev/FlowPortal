@@ -29,6 +29,8 @@
 
 <dialog id="delete-dialog" class="modal"><div class="modal-panel"><h2 id="delete-title"></h2><p class="hint-text">Le fichier est déplacé dans <b>workflows/.corbeille/</b> : vous pourrez le récupérer à la main. L'historique des lancements est conservé.</p><div class="message-box" id="delete-error" role="alert" hidden></div><div class="button-row"><button class="button-primary is-danger" id="delete-confirm-button" type="button">Supprimer</button><button class="button-secondary" id="delete-cancel-button" type="button">Annuler</button></div></div></dialog>
 
+<dialog id="resume-dialog" class="modal"><div class="modal-panel"><h2>Reprendre ce lancement</h2><div class="message-box" id="resume-message" role="alert"></div><p class="hint-text" id="resume-hint">« Reprendre quand même » exécute cette étape une nouvelle fois, depuis son début.</p><div class="button-row"><button class="button-primary is-danger" id="resume-confirm-button" type="button">Reprendre quand même</button><button class="button-secondary" id="resume-cancel-button" type="button">Fermer</button></div></div></dialog>
+
 <dialog id="new-workflow-dialog" class="modal"><form class="modal-panel" id="new-workflow-form"><h2>Nouveau workflow</h2>
 <div><label for="new-workflow-name-input">Nom du fichier</label><input type="text" id="new-workflow-name-input" placeholder="mon-workflow" autocomplete="off" spellcheck="false"><p class="hint-text" style="margin-top:4px">Enregistré dans le dossier workflows (extension .yaml ajoutée si besoin).</p></div>
 <div><label for="new-workflow-category-input">Catégorie <span class="hint-text">(facultatif)</span></label><input type="text" id="new-workflow-category-input" list="new-workflow-category-list" maxlength="40" autocomplete="off" placeholder="Démo, IA…"><datalist id="new-workflow-category-list"></datalist></div>
@@ -36,7 +38,7 @@
 <div class="message-box" id="new-workflow-error" role="alert" hidden></div>
 <div class="button-row"><button class="button-primary" id="new-workflow-submit-button" type="submit">Créer</button><button class="button-secondary" id="new-workflow-cancel-button" type="button">Annuler</button></div></form></dialog>
 
-<dialog id="run-result-dialog" class="fullscreen"><div class="fullscreen-panel"><div class="fullscreen-header"><div><h2 id="run-result-title"></h2><div class="run-meta" id="run-result-meta"></div></div><div class="button-row"><button class="button-primary" id="run-result-relaunch-button">Relancer</button><button class="button-secondary" id="run-result-close-button">Fermer</button></div></div><div class="tab-bar" role="tablist" id="run-result-tabs"></div><div class="run-result-body" id="run-result-body"></div></div></dialog>
+<dialog id="run-result-dialog" class="fullscreen"><div class="fullscreen-panel"><div class="fullscreen-header"><div><h2 id="run-result-title"></h2><div class="run-meta" id="run-result-meta"></div></div><div class="button-row"><button class="button-primary" id="run-result-resume-button" title="Repart de l'étape où ce lancement s'est arrêté, sans refaire les précédentes" hidden>Reprendre</button><button class="button-primary" id="run-result-relaunch-button">Relancer</button><button class="button-secondary" id="run-result-close-button">Fermer</button></div></div><div class="tab-bar" role="tablist" id="run-result-tabs"></div><div class="run-result-body" id="run-result-body"></div></div></dialog>
 
 <script type="text/javascript" src="/eel.js"></script>
 <script src="/core.js"></script>

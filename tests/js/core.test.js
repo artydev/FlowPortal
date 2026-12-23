@@ -608,3 +608,30 @@ test("findFailedStep descend jusqu'à l'étape du sous-workflow", () => {
   assert.equal(core.findFailedStep([{ id: "x", status: "error" }, casse]), casse);
   assert.equal(core.findFailedStep(undefined), undefined);
 });
+
+test("reprise : étapes déjà faites reportées dans le suivi", () => {
+  const run = deepFreeze({
+    steps: [
+      { id: "a", status: "ok" },
+      { id: "b", status: "skipped" },
+      { id: "c", status: "error" },
+      { id: "v", status: "cancelled" },
+      { id: "fin", status: "notrun" },
+    ],
+  });
+  const states = core.resumedStepStates(run);
+  assert.deepEqual(states, { a: "ok", b: "skip", c: "err" });
+  const liveRun = core.createLiveRun("w.yaml", states);
+  assert.equal(liveRun.running, true);
+  const waiting = core.reduceLiveRunEvent(
+    core.reduceLiveRunEvent(liveRun, { type: "step_start", step_id: "v" }),
+    { type: "human_approval_required", step_id: "v", message: "OK ?" },
+  );
+  assert.equal(waiting.gate.message, "OK ?");
+  assert.equal(waiting.stepStates.a, "ok");
+});
+
+test("describeRun d'un lancement repris", () => {
+  const run = { started: "2026-12-23T10:00:00", duration: 1, steps: [], files: [], resumed: true };
+  assert.match(core.describeRun(run), /^Repris le /);
+});

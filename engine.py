@@ -19,6 +19,7 @@ import os
 import re
 import sys
 import time
+import uuid
 import datetime
 from pathlib import Path
 
@@ -35,6 +36,7 @@ import etat
 import jsonlogic
 import sandbox
 import safe_expr
+import sauvegarde
 
 # ── Windows : sortie UTF-8 + séquences ANSI (couleurs) dans la console ────────
 for _stream in (sys.stdout, sys.stderr):
@@ -178,6 +180,9 @@ class WorkflowEngine:
                  cancel=None,
                  sandbox_roots=None,
                  sandbox_for=None,
+                 checkpoint_dir=None,
+                 resume_from=None,
+                 resume_force=False,
                  _parent=None):
         """
         event_callback : callable(event: dict) — UI event bus (optional)
@@ -194,6 +199,12 @@ class WorkflowEngine:
                          de suite pour une étape shell / python / agent en cours)
         sandbox_for    : callable(chemin: Path) -> liste | None — dossiers autorisés d'un sous-workflow, quand celui qui
                          l'appelle n'est pas restreint : un brouillon reste sous bac à sable même appelé par un autre
+        checkpoint_dir : dossier des sauvegardes : l'état du lancement y est tenu à jour dans <run_id>/state.json
+                         (voir sauvegarde.py) ; None = rien n'est écrit
+        resume_from    : run_id d'un lancement sauvegardé dans checkpoint_dir : il repart de l'étape suivante, avec
+                         le même run_id. Ses entrées sont celles de la sauvegarde (`inputs` est ignoré)
+        resume_force   : True = reprend même si une étape à effet de bord (shell, file_write…) a été interrompue :
+                         elle est rejouée
         _parent        : WorkflowEngine — moteur appelant, pour un sous-workflow (voir sous_moteur)
         """
         path = Path(workflow_path)
@@ -214,15 +225,22 @@ class WorkflowEngine:
         self._cancel        = cancel
         self._sandbox_roots = sandbox_roots
         self._sandbox_for   = sandbox_for
+        self._checkpoint_dir = checkpoint_dir
+        self._resume_from = resume_from
+        self._resume_force = resume_force
+        self._debut = time.time()
+        self._verrou = None
+        self._masques: set = set()      # résultats relus d'une sauvegarde avec *** à la place d'un secret
 
         # Built-in run identifier — stable for the whole execution, path-safe
         _wf_name = re.sub(r"[^\w\-]", "_", (self.wf.get("name") or "run")).strip("_") or "run"
-        _run_id = f"{_wf_name}_{datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}"
-        self.ctx["run_id"] = {"output": _run_id}
+        # suffixe aléatoire : deux lancements dans la même seconde ne partagent ni sauvegarde, ni output/{{run_id}}/
+        _run_id = f"{_wf_name}_{datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}_{uuid.uuid4().hex[:6]}"
+        self.ctx["run_id"] = {"output": resume_from or _run_id}
 
         # Pre-seed ctx with workflow inputs
         for k, v in (self.wf.get("inputs") or {}).items():
-            if inputs and k in inputs:
+            if inputs and k in inputs and not resume_from:
                 v = inputs[k]
             self.ctx[k] = {"output": str(v), "value": v}
 
@@ -276,6 +294,59 @@ class WorkflowEngine:
         """Range le résultat d'une étape dans ctx, avec son nombre de passages (`visits`)."""
         result["visits"] = self.visits[sid]
         self.ctx[sid] = result
+        self._masques.discard(sid)
+
+    @property
+    def run_id(self) -> str:
+        return self.ctx["run_id"]["output"]
+
+    def _sauver(self, current_id: str | None, step_num: int, visits: dict, en_cours: str | None = None) -> None:
+        """Écrit le point de reprise (voir sauvegarde.py). Une écriture impossible n'arrête pas le workflow : le
+        lancement n'est plus sauvegardé, et l'état déjà écrit, devenu faux, est effacé."""
+        if self._checkpoint_dir is None:
+            return
+        contenu = sauvegarde.masquer_ctx(self.ctx, self.wf.get("inputs") or {})
+        contenu["masques"] = sorted({*contenu["masques"], *self._masques})
+        try:
+            sauvegarde.ecrire(self._checkpoint_dir, self.run_id, {
+                "current_id": current_id, "en_cours": en_cours, "step_num": step_num, "visits": visits,
+                "yaml_sha256": sauvegarde.empreinte(self._text), "fichier": self.path.name, "debut": self._debut,
+                **contenu})
+        except OSError as exc:
+            sauvegarde.supprimer(self._checkpoint_dir, self.run_id)
+            self._checkpoint_dir = None
+            self._avertir(f"sauvegarde impossible ({exc}) : ce lancement ne pourra pas être repris")
+
+    def _verrouiller(self) -> None:
+        """Réserve la sauvegarde de ce lancement jusqu'à la fin de run(). Lève sauvegarde.DejaEnCours."""
+        if self._checkpoint_dir is None:
+            return
+        try:
+            self._verrou = sauvegarde.Verrou(self._checkpoint_dir, self.run_id)
+        except OSError as exc:
+            self._checkpoint_dir = None
+            self._avertir(f"sauvegarde impossible ({exc}) : ce lancement ne pourra pas être repris")
+
+    def _reprendre(self) -> dict:
+        """Recharge l'état du lancement `resume_from`. Lève sauvegarde.RepriseRefusee."""
+        dossier, run_id = self._checkpoint_dir, self._resume_from
+        try:
+            if dossier is None or sauvegarde.lire(dossier, run_id) is None:
+                raise sauvegarde.RepriseRefusee("aucune sauvegarde pour ce lancement : relancez le workflow")
+            self._verrouiller()
+        except sauvegarde.DejaEnCours:
+            raise sauvegarde.RepriseRefusee("ce lancement est encore en cours d'exécution") from None
+        repris = sauvegarde.charger(dossier, run_id, self._text, self.path.parent, self._resume_force)
+        entrees = {k: self.ctx[k] for k in self.wf.get("inputs") or {}}      # une entrée secrète est relue dans le YAML
+        self.ctx = {**entrees, **repris["ctx"], "run_id": {"output": run_id}}
+        self.visits = dict(repris["visits"])
+        self._masques = set(repris.get("masques") or ())
+        self._debut = repris.get("debut", self._debut)
+        return repris
+
+    def _avertir(self, message: str) -> None:
+        print(c(YLW, f"  ⚠  {message}"))
+        self._emit({"type": "workflow_warning", "message": message})
 
     def _apply_set(self, step: dict) -> str | None:
         """Applique le bloc `set:` d'une étape terminée. Renvoie la raison de l'échec, sinon None.
@@ -381,6 +452,8 @@ class WorkflowEngine:
         try:
             return self._run()
         finally:
+            if self._verrou:
+                self._verrou.liberer()
             if self._parent is None:              # un sous-workflow laisse ouverts les serveurs MCP de son parent
                 try:                              # ferme les serveurs MCP ouverts par ce workflow
                     import mcp_client
@@ -399,7 +472,8 @@ class WorkflowEngine:
         index = self._build_index(steps)
 
         self._emit({"type": "workflow_start", "name": name,
-                    "description": desc.strip(),
+                    "description": desc.strip(), "run_id": self.run_id,
+                    **({"resumed": True} if self._resume_from else {}),
                     "total": len(steps), "steps": [
                         {"id": s.get("id", f"step_{i+1}"),
                          "type": s.get("type", "unknown"),
@@ -412,6 +486,16 @@ class WorkflowEngine:
                          "on_reject": s.get("on_reject")}
                         for i, s in enumerate(steps)
                     ]})
+
+        # ── reprise : avant tout contrôle, pour dire « modifié » plutôt que « invalide » si le fichier a changé ──
+        repris = None
+        if self._resume_from:
+            try:
+                repris = self._reprendre()
+            except sauvegarde.RepriseRefusee as exc:
+                print(c(RED, f"\n  ✗  Reprise impossible : {exc}\n"))
+                self._emit({"type": "workflow_error", "message": f"Reprise impossible : {exc}"})
+                return self._result("error", f"Reprise impossible : {exc}")
 
         # ── pré-contrôle du fichier : fautes de frappe, types inconnus, cibles manquantes ──
         issues = schema.check(self._text)
@@ -441,6 +525,14 @@ class WorkflowEngine:
         # Start from the first step
         current_id = steps[0].get("id", "step_1") if steps else None
         last_id    = None
+        if repris:
+            current_id, step_num = repris["current_id"], repris["step_num"]
+            print(c(CYN, f"  ↻  Reprise du lancement {self.run_id} à l'étape « {current_id} »\n"))
+            if self._masques:
+                self._avertir(f"valeurs secrètes masquées dans la sauvegarde ({', '.join(sorted(self._masques))}) : une étape "
+                              f"qui les relit reçoit ***. Un secret lu par {{{{env.NOM}}}} n'est pas concerné")
+        else:
+            self._verrouiller()
 
         while current_id:
             if self._stopped():
@@ -452,11 +544,13 @@ class WorkflowEngine:
                             "message": f"Unknown step id: '{current_id}'"})
                 return self._result("error", f"Unknown step id: '{current_id}'", current_id)
 
+            avant = (step_num, dict(self.visits))         # compteurs du point de reprise : sans le passage qui commence
             step_num += 1
             if step_num > MAX_STEP_RUNS:
                 msg = f"Plus de {MAX_STEP_RUNS} étapes exécutées : boucle probable (next_if / next)"
                 print(c(RED, f"  ✗  {msg}"))
                 self._emit({"type": "workflow_error", "message": msg})
+                self._sauver(None, *avant)       # une reprise s'arrêterait au même endroit
                 return self._result("error", msg, current_id)
             sid   = step.get("id",   current_id)
             stype = step.get("type", "unknown")
@@ -478,6 +572,7 @@ class WorkflowEngine:
                 msg = f"étape « {sid} » : max_visits ({limit}) atteint"
                 print(c(RED, f"  ✗  {msg}"))
                 self._emit({"type": "workflow_error", "message": msg})
+                self._sauver(None, *avant)       # une reprise s'arrêterait au même endroit
                 return self._result("error", msg, sid)
 
             # Un passage compte même si l'étape est ensuite sautée par skip_if
@@ -490,13 +585,16 @@ class WorkflowEngine:
                (skip_rule is not None and eval_logic(skip_rule, self.ctx)):
                 print(c(YLW, "  ⏭  skipped"))
                 self._store(sid, {"output": "", "status": "skipped"})
-                self._emit({"type": "step_skip", "step_id": sid, "index": step_num,
-                            "total": total, "reason": str(skip_expr if skip_expr else skip_rule)})
                 # Une étape sautée poursuit le flux normal, comme si elle avait réussi : pour une porte
                 # (human_approval) c'est on_approve. Personne n'a refusé : suivre on_reject provoquait des boucles.
                 current_id = self._next_id(step, {"answer": "approved"})
+                self._sauver(current_id, step_num, self.visits)
+                self._emit({"type": "step_skip", "step_id": sid, "index": step_num,
+                            "total": total, "reason": str(skip_expr if skip_expr else skip_rule)})
                 continue
 
+            # Point de reprise tant que l'étape n'a pas abouti : ni une erreur, ni un arrêt ne le change
+            self._sauver(sid, *avant, en_cours=sid)
             self._emit({"type": "step_start", "step_id": sid,
                         "step_type": stype, "index": step_num, "total": total})
 
@@ -509,6 +607,7 @@ class WorkflowEngine:
                 probleme = self._apply_set(step)
                 if probleme and not self._set_echoue(step, sid, probleme):
                     return self._result("error", probleme, sid)
+                self._sauver(None, step_num, self.visits)
                 self._emit({"type": "step_done", "step_id": sid, "output": msg})
                 rule()
                 print(c(BOLD, c(GRN, "\n  ✅  Workflow complete.\n")))
@@ -557,6 +656,10 @@ class WorkflowEngine:
             self._store(sid, result)
 
             if self._stopped():                  # arrêt demandé pendant l'étape
+                # Une étape qui a quand même abouti (requête HTTP…) ne sera pas rejouée. Une validation, si : l'arrêt
+                # la libère avec un refus que personne n'a donné.
+                if result.get("status") != "error" and stype != "human_approval" and not self._apply_set(step):
+                    self._sauver(self._next_id(step, result), step_num, self.visits)
                 return self._cancelled(sid)
 
             # ── set : variables d'état, sauf si l'étape a échoué et arrête le workflow ──
@@ -564,6 +667,11 @@ class WorkflowEngine:
                 probleme = self._apply_set(step)
                 if probleme and not self._set_echoue(step, sid, probleme, dur):
                     return self._result("error", probleme, sid)
+
+            # Étape faite : le point de reprise avance avant que l'interface l'apprenne
+            if result.get("status") != "error" or step.get("continue_on_error"):
+                current_id = self._next_id(step, result)
+                self._sauver(current_id, step_num, self.visits)
 
             # ── print & emit outcome ───────────────────────────────────────
             if result.get("status") == "error":
@@ -586,8 +694,6 @@ class WorkflowEngine:
                 if stype == "route":
                     fin["raison"] = result["raison"]
                 self._emit(fin)
-
-            current_id = self._next_id(step, result)
 
         rule()
         print(c(BOLD, c(GRN, "\n  ✅  Workflow complete.\n")))

@@ -725,9 +725,12 @@ if __name__ == "__main__":
     _windows = sys.platform.startswith("win")
     _mode = None if (_headless or not _windows) else _pick_browser()
     print(f"CSFlow : {_url}", flush=True)
+    import agents_dedies
     import csagent_worker
     WORKER = csagent_worker.AgentWorker(APP_DIR, RES_DIR)
-    csagent_worker.install_signal_handlers(WORKER)
+    # Les agents dédiés d'abord : leur arrêt est immédiat, et Windows n'accorde que 5 s à la fermeture de la console.
+    csagent_worker.install_signal_handlers(agents_dedies.fermer, WORKER.stop)
+    threading.Thread(target=agents_dedies.nettoyer, args=(APP_DIR,), daemon=True).start()    # restes d'un plantage
     WORKER.start_async()                       # en arrière-plan : la fenêtre s'ouvre sans attendre CSAgent
     if WORKER.managed or WORKER.state in ("missing", "failed"):
         print(f"CSAgent : {WORKER.message}", flush=True)

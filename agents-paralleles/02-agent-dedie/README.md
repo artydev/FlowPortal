@@ -1,6 +1,6 @@
 # 02 · Un CSAgent par agent
 
-Phase 1 · statut : à faire · dépend de : 00
+Phase 1 · statut : codé et testé, reste l'essai sur le PC · dépend de : 00
 
 ## Objectif
 
@@ -15,7 +15,7 @@ change encore dans le YAML.
 
 ### 02.01 · Démarrer et arrêter
 
-`with agent_dedie(options) as (url, cle):` lance `csagent --api` sur un port libre avec une clé neuve, attend qu'il réponde, puis
+`with agent_dedie(dossier) as agent:` lance `csagent --api` sur un port libre avec une clé neuve, attend qu'il réponde, puis
 l'arrête. Le CSAgent principal du portail ne change pas.
 
 | Test prévu | Vérifie |
@@ -60,6 +60,16 @@ FlowPortal ne lance pas le CSAgent principal, mais peut lancer des agents dédi�
 | --- | --- |
 | **Arrêter** avant que l'agent réponde | plus de processus en moins de 3 s |
 
+## Réalisation
+
+- `agents_dedies.py` : `agent_dedie()`, `fermer()`, `nettoyer()` ; tests dans `tests/test_agents_dedies.py` (23).
+- Le bloc reçoit un objet (`agent.url`, `agent.cle`) et non un couple : l'étape 04 pourra écrire `agent.echec = True` pour garder
+  le journal quand le modèle répond par une erreur.
+- Tout est rangé dans `tmp/agents/`, déjà ignoré par git.
+- 02.04, clé du modèle absente : le vrai CSAgent démarre quand même et refuse la question (« API Key not set. »). Le message
+  arrive donc à la question, pas au démarrage.
+
 ## Fini quand
 
-- [ ] tests verts, et essai avec le vrai CSAgent sous Windows (arrêt et plantage compris)
+- [x] tests verts
+- [ ] essai avec le vrai CSAgent sous Windows (arrêt et plantage compris) : `essai_agent_dedie.py`

@@ -1,6 +1,6 @@
 # Agents en parallèle : étude et feuille de route
 
-Date : 2026-12-23 · Statut : **étude, étapes 00 et 01 terminées** · Fait suite à l'étape 08 de
+Date : 2026-12-23 · Statut : **étude, étapes 00 et 01 terminées, étape 02 prête, à essayer sur le PC** · Fait suite à l'étape 08 de
 [`evolution-graphe/`](../evolution-graphe/AVANCEMENT.md)
 
 ## En bref
@@ -101,7 +101,7 @@ flowchart LR
 | --- | --- | --- | --- | --- | --- |
 | 00 | [Essai sur le PC et décisions](00-essai-pc/README.md) | 0 · vérifier | — | 2/2 | fait |
 | 01 | [Socle : longues instructions, longs lancements](01-socle/README.md) | 1 · préparer | — | 2/2 | fait |
-| 02 | [Un CSAgent par agent](02-agent-dedie/README.md) | 1 · préparer | 00 | 0/5 | à faire |
+| 02 | [Un CSAgent par agent](02-agent-dedie/README.md) | 1 · préparer | 00 | 5/5 | codé et testé, reste l'essai sur le PC |
 | 03 | [Agents en lecture seule](03-lecture-seule/README.md) | 1 · préparer | — | 0/3 | à faire |
 | 04 | [Étape `agent` dans une branche `parallel`](04-branches-agent/README.md) | 2 · agents lecteurs | 01, 02, 03 | 0/6 | à faire |
 | 05 | [Suivi dans le portail et exemple complet](05-portail/README.md) | 2 · agents lecteurs | 04 | 0/4 | à faire |

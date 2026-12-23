@@ -1,6 +1,6 @@
 # Rapport · Étape 01 · Longues instructions, longs lancements
 
-Date : 2026-12-23 · Statut : **fait**, reste un essai sur le PC · Branche : `claude/project-thread-812l4t` (vers `evolution-agents`)
+Date : 2026-12-23 · Statut : **fait** · Branche : `claude/project-thread-812l4t` (vers `evolution-agents`)
 
 ## En bref
 
@@ -56,11 +56,11 @@ Deux défauts trouvés en chemin, corrigés aussi :
 3. **La limite du modèle demeure** : une instruction plus longue que son contexte sera refusée par le fournisseur.
 4. `docs/documentation_csflow.html`, `docs/index.html` et `docs/landing.html` disent encore qu'une validation sans réponse est
    rejetée. C'est faux depuis la reprise (étape 07 de `evolution-graphe`) ; seul `CSFLOW_LLM_GUIDE.md` est corrigé ici.
-5. **Non essayés** : Windows, le vrai modèle, l'exécutable compilé.
+5. **Non essayé** : l'exécutable compilé.
 
 ## Essai sur le PC
 
-Une fois la branche récupérée, lancer la suite de tests, puis un workflow habituel avec une étape `agent` :
+**Fait par Artydev le 2026-12-23** (Windows, vrai modèle) : tout va bien, sans autre détail relevé. Pour le refaire, lancer la suite de tests, puis un workflow habituel avec une étape `agent` :
 
 ```
 cd c:\temp\FlowPortal

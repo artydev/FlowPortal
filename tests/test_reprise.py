@@ -473,5 +473,50 @@ steps:
             self.assertEqual(masquage.mask("/home/moi/flowportal/x motdepasse"), "/home/moi/flowportal/x ***")
 
 
+class NonRejouablesTests(Base):
+    """07.06 : une étape à effet de bord interrompue n'est rejouée qu'avec un accord."""
+
+    def echouer(self, etape, **fichiers):
+        """run_id d'un lancement arrêté par l'échec de l'étape b, et le texte du workflow."""
+        yaml_text = SIMPLE.replace("type: transform\n    expression: \"'B'\"", etape)
+        for nom, texte in fichiers.items():
+            (self.dossier / f"{nom}.yaml").write_text(texte, encoding="utf-8")
+        with mock.patch.dict(engine.REGISTRY, {t: lambda p: {"output": "coupé", "status": "error"}
+                                               for t in ("shell", "http_get", "workflow")}):
+            m, _, r = self.lancer(yaml_text)
+        self.assertEqual(r["status"], "error")
+        return m.run_id, yaml_text
+
+    def test_shell(self):
+        run_id, yaml_text = self.echouer("type: shell\n    cmd: echo B")
+        message = self.refus(run_id, yaml_text)
+        self.assertIn("« b » (shell)", message)
+        self.assertIn("vérifiez son effet", message)
+        _, ev, r = self.lancer(yaml_text, resume_from=run_id, resume_force=True)
+        self.assertEqual(self.demarrees(ev), ["b", "fin"])
+        self.assertEqual(r["status"], "done")
+
+    def test_etape_sans_effet_rejouee_sans_accord(self):
+        run_id, yaml_text = self.echouer("type: http_get\n    url: http://127.0.0.1:9/")
+        _, ev, _ = self.lancer(yaml_text, resume_from=run_id)
+        self.assertEqual(self.demarrees(ev), ["b"])
+
+    def test_sous_workflow_selon_son_contenu(self):
+        etape = "type: workflow\n    path: enfant.yaml"
+        run_id, yaml_text = self.echouer(etape, enfant=SIMPLE)
+        self.assertEqual(self.lancer(yaml_text, resume_from=run_id)[2]["status"], "done")
+        run_id, yaml_text = self.echouer(etape, enfant=SIMPLE.replace("type: transform\n    expression", "type: shell\n    cmd"))
+        self.assertIn("(workflow)", self.refus(run_id, yaml_text))
+
+    def test_forcer_ne_leve_que_ce_refus(self):
+        m, _, _ = self.lancer(SIMPLE, **arret_apres("a"))
+        self.assertIn("modifié", self.refus(m.run_id, SIMPLE + "\n", resume_force=True))
+
+    def test_chaque_type_est_classe(self):
+        """un nouveau type d'étape doit être rangé d'un côté ou de l'autre"""
+        sans_effet = {"file_read", "http_get", "human_approval", "log", "mcp_tools", "route", "transform", "user_input"}
+        self.assertEqual({*sauvegarde.NON_REJOUABLES, *sans_effet, "workflow"}, set(engine.REGISTRY))
+
+
 if __name__ == "__main__":
     unittest.main()

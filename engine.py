@@ -182,6 +182,7 @@ class WorkflowEngine:
                  sandbox_for=None,
                  checkpoint_dir=None,
                  resume_from=None,
+                 resume_force=False,
                  _parent=None):
         """
         event_callback : callable(event: dict) — UI event bus (optional)
@@ -202,6 +203,8 @@ class WorkflowEngine:
                          (voir sauvegarde.py) ; None = rien n'est écrit
         resume_from    : run_id d'un lancement sauvegardé dans checkpoint_dir : il repart de l'étape suivante, avec
                          le même run_id. Ses entrées sont celles de la sauvegarde (`inputs` est ignoré)
+        resume_force   : True = reprend même si une étape à effet de bord (shell, file_write…) a été interrompue :
+                         elle est rejouée
         _parent        : WorkflowEngine — moteur appelant, pour un sous-workflow (voir sous_moteur)
         """
         path = Path(workflow_path)
@@ -224,6 +227,7 @@ class WorkflowEngine:
         self._sandbox_for   = sandbox_for
         self._checkpoint_dir = checkpoint_dir
         self._resume_from = resume_from
+        self._resume_force = resume_force
         self._debut = time.time()
         self._verrou = None
         self._masques: set = set()      # résultats relus d'une sauvegarde avec *** à la place d'un secret
@@ -332,7 +336,7 @@ class WorkflowEngine:
             self._verrouiller()
         except sauvegarde.DejaEnCours:
             raise sauvegarde.RepriseRefusee("ce lancement est encore en cours d'exécution") from None
-        repris = sauvegarde.charger(dossier, run_id, self._text)
+        repris = sauvegarde.charger(dossier, run_id, self._text, self.path.parent, self._resume_force)
         entrees = {k: self.ctx[k] for k in self.wf.get("inputs") or {}}      # une entrée secrète est relue dans le YAML
         self.ctx = {**entrees, **repris["ctx"], "run_id": {"output": run_id}}
         self.visits = dict(repris["visits"])

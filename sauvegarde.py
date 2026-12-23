@@ -25,10 +25,16 @@ import os
 import re
 from pathlib import Path
 
+import yaml
+
 import etat as _etat
 import masquage
+import schema
 
 FICHIER, VERROU = "state.json", "verrou"
+# Étapes à effet de bord (décision D7) : interrompues, elles ont pu agir en partie. Les rejouer demande un accord.
+# Un sous-workflow en fait partie s'il contient l'une d'elles (voir non_rejouable).
+NON_REJOUABLES = ("shell", "python", "http_post", "file_write", "mcp_call", "agent")
 _RUN_ID = re.compile(r"[\w-]+")               # un seul nom de dossier : ni « / », ni « .. »
 
 
@@ -131,11 +137,25 @@ def en_cours_d_execution(dossier, run_id) -> bool:
 
 
 class RepriseRefusee(Exception):
-    """Reprise impossible ; le message, en français, est destiné à l'utilisateur."""
+    """Reprise impossible ; le message, en français, est destiné à l'utilisateur.
+    forcable : True si l'utilisateur peut passer outre (forcer=True), après avoir vérifié l'effet de l'étape."""
+
+    def __init__(self, message: str, forcable: bool = False):
+        super().__init__(message)
+        self.forcable = forcable
 
 
-def charger(dossier, run_id, texte: str) -> dict:
-    """État d'un lancement à reprendre avec le workflow `texte`. Lève RepriseRefusee si la reprise n'est pas possible."""
+def non_rejouable(step: dict, dossier_workflow) -> bool:
+    """L'étape a-t-elle pu agir hors du workflow avant d'être interrompue ?"""
+    etapes = [step]
+    if step.get("type") == "workflow":
+        etapes = schema.etapes_incluses({"steps": [step]}, dossier_workflow)
+    return any(s.get("type") in NON_REJOUABLES for s in etapes)
+
+
+def charger(dossier, run_id, texte: str, dossier_workflow, forcer: bool = False) -> dict:
+    """État d'un lancement à reprendre avec le workflow `texte`, rangé dans `dossier_workflow`.
+    Lève RepriseRefusee si la reprise n'est pas possible ; forcer=True accepte de rejouer une étape à effet de bord."""
     contenu = lire(dossier, run_id)
     if contenu is None:
         raise RepriseRefusee("aucune sauvegarde pour ce lancement : relancez le workflow")
@@ -149,6 +169,13 @@ def charger(dossier, run_id, texte: str) -> dict:
     if contenu.get("entrees_perdues"):
         noms = ", ".join(f"« {nom} »" for nom in contenu["entrees_perdues"])
         raise RepriseRefusee(f"la valeur saisie pour {noms} est secrète et n'a pas été enregistrée : relancez le workflow")
+    en_cours = contenu.get("en_cours")
+    if en_cours and not forcer:
+        steps = yaml.safe_load(texte)["steps"]
+        step = next((s for i, s in enumerate(steps) if s.get("id", f"step_{i + 1}") == en_cours), {})
+        if non_rejouable(step, dossier_workflow):
+            raise RepriseRefusee(f"l'étape « {en_cours} » ({step.get('type')}) avait commencé sans aller au bout, et a pu "
+                                 f"agir en partie : vérifiez son effet, puis reprenez en forçant", forcable=True)
     return contenu
 
 

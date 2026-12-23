@@ -240,7 +240,7 @@ class WorkflowEngine:
 
         # Pre-seed ctx with workflow inputs
         for k, v in (self.wf.get("inputs") or {}).items():
-            if inputs and k in inputs:
+            if inputs and k in inputs and not resume_from:
                 v = inputs[k]
             self.ctx[k] = {"output": str(v), "value": v}
 

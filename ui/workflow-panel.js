@@ -138,7 +138,7 @@ function renderRunHistory() {
         (run) => html`
           <button class="${run.status}" data-run-id="${run.id}">
             <span>${formatDateTime(run.started)} · ${formatDuration(run.duration)}</span>
-            <i>${RUN_STATUS_ICONS[run.status]} ${RUN_STATUS_LABELS[run.status]}</i>
+            <i>${RUN_STATUS_ICONS[run.status]} ${RUN_STATUS_LABELS[run.status]}${run.resumable ? " · à reprendre" : ""}</i>
           </button>
         `,
       )}`
@@ -167,19 +167,49 @@ async function launchWorkflow() {
       html`<div class="message-box">${result.error}</div>`;
     return;
   }
-  appState.liveRun = {
-    filename: workflow.filename,
-    running: true,
-    stopping: false,
-    stepStates: {},
-    warnings: [],
-    gate: null,
-    runId: null,
-  };
+  appState.liveRun = createLiveRun(workflow.filename);
   appState.busy = true;
   renderLiveRun();
   renderEnvChips();
   renderWorkflowList();
+}
+/**
+ * Reprend un lancement arrêté, en erreur ou interrompu, à l'étape où il s'est arrêté (`portal_resume`).
+ * Le suivi est prêt AVANT l'appel : les premiers événements (une validation à reposer, par exemple) peuvent
+ * arriver avant la réponse du backend, et seraient perdus. Un refus remet l'état d'avant et s'explique dans une fenêtre.
+ */
+async function resumeRun(run, force = false) {
+  if ($("#run-result-dialog").open) $("#run-result-dialog").close();
+  await openWorkflowPanel(run.file);
+  const { liveRun: previousLiveRun, busy: previousBusy } = appState;
+  if (!previousBusy) {
+    appState.liveRun = createLiveRun(run.file, resumedStepStates(run));
+    appState.busy = true;
+    renderLiveRun();
+  }
+  const result = await callBackend("portal_resume", run.id, force);
+  if (!result.ok) {
+    appState.liveRun = previousLiveRun;
+    appState.busy = previousBusy;
+    await openWorkflowPanel(run.file);
+    showResumeRefusal(run, result);
+    return;
+  }
+  renderEnvChips();
+  renderWorkflowList();
+}
+/** Explique un refus de reprise ; « Reprendre quand même » n'est proposé que pour une étape à effet de bord (`forcable`). */
+function showResumeRefusal(run, refusal) {
+  const dialog = $("#resume-dialog"),
+    confirmButton = $("#resume-confirm-button");
+  $("#resume-message").textContent = refusal.error;
+  $("#resume-hint").hidden = confirmButton.hidden = !refusal.forcable;
+  confirmButton.onclick = () => {
+    dialog.close();
+    resumeRun(run, true);
+  };
+  $("#resume-cancel-button").onclick = () => dialog.close();
+  dialog.showModal();
 }
 /** État d'une étape pendant un lancement → pictogramme. */
 const LIVE_STEP_ICONS = {

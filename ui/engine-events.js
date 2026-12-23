@@ -85,10 +85,13 @@ async function finishLiveRun(event) {
         <b>${RUN_STATUS_LABELS[lastRun.status]}</b> en ${formatDuration(lastRun.duration)}${lastRun.error ? html` · ${lastRun.error}` : ""}
         <div class="button-row" style="margin-top:8px">
           <button class="button-primary" id="panel-view-result-button">Voir le résultat</button>
+          ${lastRun.resumable ? html`<button class="button-primary is-ghost" id="panel-resume-button">Reprendre</button>` : ""}
         </div>
       </div>
     `;
     $("#panel-view-result-button").onclick = () => openRunResult(lastRun.id);
+    if (lastRun.resumable)
+      $("#panel-resume-button").onclick = () => resumeRun(lastRun);
   }
   const stopButton = $("#stop-run-button"),
     stopNote = $("#stop-run-note");

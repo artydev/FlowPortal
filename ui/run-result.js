@@ -25,6 +25,10 @@ async function openRunResult(runId) {
     $("#run-result-dialog").close();
     openWorkflowPanel(shownRun.file, true);
   };
+  const resumeButton = $("#run-result-resume-button");
+  resumeButton.hidden = !shownRun.resumable;
+  resumeButton.disabled = !workflow || !workflow.ready || appState.busy;
+  resumeButton.onclick = () => resumeRun(shownRun);
   $("#run-result-close-button").onclick = () => $("#run-result-dialog").close();
   $("#run-result-relaunch-button").disabled =
     !workflow || !workflow.ready || appState.busy;

@@ -77,7 +77,7 @@ function plural(count, word) {
  */
 function describeRun(run) {
   const completed = run.steps.filter((step) => step.status == "ok").length;
-  return `Lancé le ${formatDateTime(run.started)} · durée ${formatDuration(run.duration)} · ${completed} ${plural(completed, "étape")} sur ${run.steps.length} ${plural(completed, "terminée")} · ${run.files.length} ${plural(run.files.length, "fichier")}`;
+  return `${run.resumed ? "Repris" : "Lancé"} le ${formatDateTime(run.started)} · durée ${formatDuration(run.duration)} · ${completed} ${plural(completed, "étape")} sur ${run.steps.length} ${plural(completed, "terminée")} · ${run.files.length} ${plural(run.files.length, "fichier")}`;
 }
 
 /** Classe CSS du bilan d'un lancement : "" (réussi), "stop" (refusé/arrêté) ou "bad" (échec). */
@@ -398,6 +398,29 @@ function reduceLiveRunEvent(liveRun, event) {
     default:
       return liveRun;
   }
+}
+
+/** Lancement qui démarre (forme de `appState.liveRun`) ; `stepStates` : étapes déjà faites d'un lancement repris. */
+function createLiveRun(filename, stepStates = {}) {
+  return {
+    filename,
+    running: true,
+    stopping: false,
+    stepStates,
+    warnings: [],
+    gate: null,
+    runId: null,
+  };
+}
+
+/** États des étapes déjà faites d'un lancement à reprendre, pour que le suivi ne reparte pas de zéro. */
+function resumedStepStates(run) {
+  const states = { ok: "ok", rejected: "ok", skipped: "skip", error: "err" };
+  return Object.fromEntries(
+    run.steps
+      .filter((step) => states[step.status])
+      .map((step) => [step.id, states[step.status]]),
+  );
 }
 
 /** Le moteur a enregistré le résultat : le lancement n'est plus en cours. */
@@ -852,6 +875,8 @@ function formatPath(path, max = 24) {
 if (typeof module !== "undefined" && module.exports)
   module.exports = {
     wrapText,
+    createLiveRun,
+    resumedStepStates,
     countVisits,
     findPathEdges,
     describeRouteReasons,

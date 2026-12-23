@@ -18,6 +18,7 @@ Utilisation type (voir app.py) :
     rec.finish()
 """
 
+import copy
 import hashlib
 import json
 import os
@@ -30,6 +31,7 @@ from pathlib import Path
 import yaml
 
 import sandbox
+import sauvegarde
 import schema
 from friendly import CATEGORY_ICONS, explain_failure, friendly_title, step_kind
 from masquage import mask, nom_secret
@@ -226,7 +228,11 @@ class History:
 class RunRecorder:
     """Transforme le flux d'événements du moteur en un enregistrement de lancement."""
 
-    def __init__(self, portal: "Portal", filename: str, inputs: dict | None = None, clock=time.time):
+    def __init__(self, portal: "Portal", filename: str, inputs: dict | None = None, clock=time.time,
+                 reprise: dict | None = None, en_cours: str | None = None):
+        """reprise : enregistrement du lancement repris ; ses étapes déjà faites sont reportées dans celui-ci.
+        en_cours : étape qui avait commencé sans aller au bout, donc à refaire."""
+        self._reprise, self._en_cours, self._run_id = reprise, en_cours, None
         self._portal, self._clock = portal, clock
         self.filename = safe_name(filename)
         self._t0 = clock()
@@ -256,6 +262,16 @@ class RunRecorder:
         parent["children"] = [self._new_step(s, f"{sid}/") for s in steps]
         self._by_id.update((s["id"], s) for s in parent["children"])
 
+    def _reporter(self) -> None:
+        """Reporte les étapes faites avant la reprise : le résultat montre le lancement entier, pas seulement la fin."""
+        for ancienne in self._reprise.get("steps", []):
+            sid = ancienne.get("id")
+            if sid in self._by_id and sid != self._en_cours and ancienne.get("status") not in ("notrun", "cancelled"):
+                self._by_id[sid].update(copy.deepcopy(ancienne))
+        self._path = list(self._reprise.get("path", []))
+        if self._path and self._path[-1] == self._en_cours:
+            self._path.pop()                       # il y reviendra quand l'étape redémarrera
+
     @staticmethod
     def _new_step(s: dict, prefix: str = "") -> dict:
         sid = f"{prefix}{s.get('id')}" if prefix else s.get("id")
@@ -271,6 +287,9 @@ class RunRecorder:
                 self._name = ev.get("name") or self._name
                 self._steps = [self._new_step(s) for s in ev.get("steps", [])]
                 self._by_id = {s["id"]: s for s in self._steps}
+                self._run_id = ev.get("run_id")
+                if ev.get("resumed") and self._reprise:
+                    self._reporter()
             elif kind == "subworkflow_start":
                 self._add_children(sid, ev.get("steps", []))
             elif kind == "workflow_done":
@@ -337,6 +356,7 @@ class RunRecorder:
                 "error": clip(error or self._error, 500), "inputs": self._inputs,
                 "steps": self._steps, "path": self._path, "warnings": self._warnings[:20],
                 "files": self._portal.files_written(self.filename, self._steps),
+                "run_id": self._run_id, "resumed": self._reprise is not None,
             }
             self._portal.history.append(self._record)
             return self._record
@@ -351,6 +371,7 @@ class Portal:
         self.base = Path(base_dir) if base_dir else self.dir.parent
         self.mcp_config = mcp_config
         self.history = History(history_path, max_runs)
+        self.sauvegardes = Path(history_path).with_name("sauvegardes")     # points de reprise (voir §« Reprise »)
         self._state_path = Path(history_path).with_name("drafts.json")     # brouillons et bac à sable (voir §« Brouillons »)
         self._state_lock = threading.Lock()
 
@@ -812,8 +833,87 @@ class Portal:
                 out[key] = "" if value is None else str(value)
         return out
 
-    def recorder(self, filename, inputs: dict | None = None, clock=time.time) -> RunRecorder:
-        return RunRecorder(self, filename, inputs, clock)
+    def recorder(self, filename, inputs: dict | None = None, clock=time.time, **reprise) -> RunRecorder:
+        return RunRecorder(self, filename, inputs, clock, **reprise)
+
+    # -- reprise ------------------------------------------------------------
+    # Le moteur tient à jour sauvegardes/<run_id>/state.json (voir sauvegarde.py). L'enregistrement d'un lancement
+    # garde son run_id ; un lancement repris garde le même, donc seul le dernier enregistrement d'un run_id se reprend.
+    def avec_reprise(self, rows: list) -> list:
+        """Ajoute `resumable` à des enregistrements : le lancement peut-il être repris ?"""
+        derniers = {r["run_id"]: r.get("id") for r in self.history.load() if r.get("run_id")}
+        return [{**r, "resumable": derniers.get(r.get("run_id")) == r.get("id") and self._reprenable(r.get("run_id"))}
+                for r in rows]
+
+    def _reprenable(self, run_id) -> bool:
+        etat = sauvegarde.lire(self.sauvegardes, run_id)
+        return bool(etat and etat.get("current_id")) and not sauvegarde.en_cours_d_execution(self.sauvegardes, run_id)
+
+    def a_reprendre(self, record_id: str, forcer: bool = False) -> tuple:
+        """(enregistrement, état sauvegardé) d'un lancement à reprendre. Lève PortalError ou sauvegarde.RepriseRefusee."""
+        rec = self.get_run(record_id)
+        if rec is None:
+            raise PortalError("Lancement introuvable.")
+        path = self.workflow_path(rec.get("file"))
+        run_id = rec.get("run_id")
+        if run_id and sauvegarde.lire(self.sauvegardes, run_id) and \
+                sauvegarde.en_cours_d_execution(self.sauvegardes, run_id):
+            raise PortalError("Ce lancement est encore en cours d'exécution.")
+        return rec, sauvegarde.charger(self.sauvegardes, run_id, path.read_text(encoding="utf-8"), path.parent, forcer)
+
+    def effacer_si_termine(self, run_id: str) -> None:
+        """Efface la sauvegarde d'un lancement qui n'a plus rien à reprendre."""
+        etat = sauvegarde.lire(self.sauvegardes, run_id)
+        if etat is not None and not etat.get("current_id"):
+            sauvegarde.supprimer(self.sauvegardes, run_id)
+
+    def retrouver_interrompus(self) -> int:
+        """Au démarrage : ajoute à l'historique les lancements coupés par une fermeture du portail ou un plantage, qui
+        n'ont pas pu s'y enregistrer. Renvoie leur nombre. Un lancement qui tourne dans une autre fenêtre est ignoré."""
+        connus = {r.get("run_id") for r in self.history.load()}
+        nombre = 0
+        for run_id in sauvegarde.lister(self.sauvegardes):
+            if sauvegarde.en_cours_d_execution(self.sauvegardes, run_id):
+                continue
+            self.effacer_si_termine(run_id)
+            etat = sauvegarde.lire(self.sauvegardes, run_id)
+            rec = self._interrompu(run_id, etat) if etat and run_id not in connus else None
+            if rec:
+                self.history.append(rec)
+                nombre += 1
+        return nombre
+
+    def _interrompu(self, run_id: str, etat: dict) -> dict | None:
+        """Enregistrement d'un lancement coupé, reconstitué depuis sa sauvegarde (None si son workflow a disparu)."""
+        try:
+            path = self.workflow_path(etat.get("fichier"))
+            wf = yaml.safe_load(path.read_text(encoding="utf-8"))
+            ctx, debut = etat["ctx"], float(etat["debut"])
+            fin = (self.sauvegardes / run_id / sauvegarde.FICHIER).stat().st_mtime
+            steps = []
+            for i, s in enumerate(wf["steps"]):
+                step = RunRecorder._new_step({**s, "id": s.get("id", f"step_{i + 1}")})
+                fait = ctx.get(step["id"])
+                if step["id"] == etat.get("en_cours"):
+                    step.update(status="cancelled", output="Interrompue : le portail s'est arrêté pendant cette étape.")
+                elif isinstance(fait, dict) and fait.get("status") in ("ok", "skipped", "error"):
+                    step.update(status=fait["status"], output=clip(fait.get("output", "")))
+                else:
+                    step["status"] = "notrun"
+                steps.append(step)
+        except (PortalError, OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError):
+            return None
+        ids = {s["id"]: s["status"] for s in steps}
+        chemin = [k for k in ctx if ids.get(k) in ("ok", "error")] + [etat["en_cours"]] * bool(etat.get("en_cours"))
+        return {
+            "id": uuid.uuid4().hex[:12], "file": path.name, "name": str(wf.get("name") or path.stem),
+            "started": _iso(debut), "start_ts": debut, "duration": round(max(0.0, fin - debut), 1),
+            "status": "interrupted", "error": "Le portail s'est arrêté pendant ce lancement.",
+            "inputs": {str(k): "***" if nom_secret(k) else clip((ctx.get(k) or {}).get("output", ""), 500)
+                       for k in wf.get("inputs") or {}},
+            "steps": steps, "path": chemin, "warnings": [], "files": self.files_written(path.name, steps),
+            "run_id": run_id, "resumed": False,
+        }
 
     def files_written(self, filename: str, steps: list) -> list:
         """Fichiers `path:` des étapes file_write réussies (chemins sans gabarit {{ }}), avec leur taille."""
@@ -845,7 +945,8 @@ class Portal:
     def runs(self, filename: str | None = None, limit: int = 20) -> list:
         rows = [r for r in self.history.load() if filename is None or r.get("file") == filename]
         return [{**r, "steps": [{k: s.get(k) for k in ("id", "type", "label", "status", "duration")}
-                                for s in r.get("steps", [])]} for r in rows[-max(1, int(limit)):][::-1]]
+                                for s in r.get("steps", [])]}
+                for r in self.avec_reprise(rows[-max(1, int(limit)):][::-1])]
 
     def get_run(self, run_id: str) -> dict | None:
         for rec in self.history.load():

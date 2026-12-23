@@ -175,7 +175,7 @@ def charger(dossier, run_id, texte: str, dossier_workflow, forcer: bool = False)
         step = next((s for i, s in enumerate(steps) if s.get("id", f"step_{i + 1}") == en_cours), {})
         if non_rejouable(step, dossier_workflow):
             raise RepriseRefusee(f"l'étape « {en_cours} » ({step.get('type')}) avait commencé sans aller au bout, et a pu "
-                                 f"agir en partie : vérifiez son effet, puis reprenez en forçant", forcable=True)
+                                 f"agir en partie : vérifiez son effet avant de la rejouer", forcable=True)
     return contenu
 
 
@@ -191,3 +191,12 @@ def supprimer(dossier, run_id) -> None:
         rep.rmdir()
     except OSError:
         pass
+
+
+def lister(dossier) -> list:
+    """run_id des lancements sauvegardés, du plus ancien au plus récent (date de modification du dossier)."""
+    try:
+        reps = [r for r in Path(dossier).iterdir() if r.is_dir() and _RUN_ID.fullmatch(r.name)]
+        return [r.name for r in sorted(reps, key=lambda r: r.stat().st_mtime)]
+    except OSError:
+        return []

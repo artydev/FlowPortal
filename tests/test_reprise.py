@@ -515,7 +515,7 @@ class NonRejouablesTests(Base):
     def test_chaque_type_est_classe(self):
         """un nouveau type d'étape doit être rangé d'un côté ou de l'autre"""
         sans_effet = {"file_read", "http_get", "human_approval", "log", "mcp_tools", "route", "transform", "user_input"}
-        self.assertEqual({*sauvegarde.NON_REJOUABLES, *sans_effet, "workflow"}, set(engine.REGISTRY))
+        self.assertEqual({*sauvegarde.NON_REJOUABLES, *sans_effet, "workflow", "parallel"}, set(engine.REGISTRY))
 
 
 class PurgeTests(Base):

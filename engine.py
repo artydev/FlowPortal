@@ -392,6 +392,60 @@ class WorkflowEngine:
         self._abort()
         return False
 
+    # ── exécution d'une étape (partagée avec les branches de l'étape parallel) ─
+    def parametres(self, step: dict, sid: str) -> dict:
+        """Paramètres passés au nœud d'une étape : gabarits résolus sur ctx, et rappels internes (clés en _)."""
+        stype  = step.get("type")
+        bruts  = {k: v for k, v in step.items() if k not in _RESERVED}
+        # Les branches gardent leurs gabarits : chacune passera ici à son tour. Résolues deux fois, elles liraient un
+        # {{…}} venu de la sortie d'une étape, et l'expression d'un transform deviendrait du code (issue #9).
+        branches = {"branches": bruts.pop("branches", None)} if stype == "parallel" else {}
+        params = {**resolve_all(bruts, self.ctx), **branches}
+        if stype == "transform":
+            # expression Python : les valeurs restent des données (jamais du code), issue #9
+            params["expression"] = resolve_expr(step.get("expression", ""), self.ctx)
+        # Inject runtime callbacks into params (not visible in YAML)
+        if self._cb:
+            params["_callback"] = lambda ev: self._cb({**ev, "step_id": sid})
+        if self._approval_wait:
+            params["_wait_approval"] = self._approval_wait
+        if self._input_wait:
+            params["_wait_input"] = self._input_wait
+        if self._cancel is not None:
+            params["_cancel"] = self._cancel
+        params["_step_id"] = f"{self._prefixe}{sid}"
+        if stype in ("workflow", "parallel"):
+            params["_engine"], params["_step_id"] = self, sid
+        return params
+
+    def executer(self, step: dict, params: dict) -> dict:
+        """Exécute le nœud d'une étape, ou la refuse si elle sort du bac à sable."""
+        blocked = (sandbox.violation(params.get("path", ""), self._sandbox_roots)
+                   if self._sandbox_roots and step["type"] in sandbox.FILE_STEP_TYPES else None)
+        return {"output": blocked, "status": "error"} if blocked else REGISTRY[step["type"]](params)
+
+    def annoncer_debut(self, sid: str, stype: str, **champs) -> None:
+        self._emit({"type": "step_start", "step_id": sid, "step_type": stype, **champs})
+
+    def annoncer_branches(self, sid: str, branches: list) -> None:
+        """Une étape parallel démarre : l'interface et l'historique rangent ses branches sous elle, comme les étapes
+        d'un sous-workflow."""
+        self._emit({"type": "branches_start", "step_id": sid, "steps": [
+            {"id": b["id"], "type": b["type"], "description": b.get("description", "")} for b in branches]})
+
+    def annoncer(self, sid: str, result: dict, duree: float, **champs) -> str:
+        """Affiche le résultat d'une étape et émet step_done ou step_error, avec `champs` en plus. Renvoie sa sortie."""
+        erreur = result.get("status") == "error"
+        raw    = str(result.get("output", "error" if erreur else ""))
+        limite = 200 if erreur else 120
+        prev   = raw[:limite].replace("\n", " ⏎ ") + ("…" if len(raw) > limite else "")
+        if "parent" in champs:                    # branche : dire laquelle, elles finissent dans n'importe quel ordre
+            prev = f"{sid} : {prev}"
+        print(c(RED, f"  ✗  {prev}") if erreur else c(GRN, f"  ✓  {prev}"))
+        self._emit({"type": "step_error" if erreur else "step_done", "step_id": sid, "output": raw,
+                    "duration": duree, "returncode": result.get("returncode"), **champs})
+        return raw
+
     # ── graph helpers ─────────────────────────────────────────────────────────
     def _build_index(self, steps: list) -> dict:
         """Build {step_id: step_dict} and inject implicit `_array_next` links."""
@@ -595,8 +649,7 @@ class WorkflowEngine:
 
             # Point de reprise tant que l'étape n'a pas abouti : ni une erreur, ni un arrêt ne le change
             self._sauver(sid, *avant, en_cours=sid)
-            self._emit({"type": "step_start", "step_id": sid,
-                        "step_type": stype, "index": step_num, "total": total})
+            self.annoncer_debut(sid, stype, index=step_num, total=total)
 
             # ── handle terminal `end` type inline ─────────────────────────
             if stype == "end":
@@ -615,29 +668,9 @@ class WorkflowEngine:
                 return self._result("done", msg, sid)
 
             # ── resolve params & dispatch ──────────────────────────────────
-            params  = resolve_all(
-                {k: v for k, v in step.items() if k not in _RESERVED},
-                self.ctx,
-            )
-            if stype == "transform":
-                # expression Python : les valeurs restent des données (jamais du code), issue #9
-                params["expression"] = resolve_expr(step.get("expression", ""), self.ctx)
-            # Inject runtime callbacks into params (not visible in YAML)
-            if self._cb:
-                params["_callback"] = lambda ev, _sid=sid: self._cb(
-                    {**ev, "step_id": _sid})
-            if self._approval_wait:
-                params["_wait_approval"] = self._approval_wait
-            if self._input_wait:
-                params["_wait_input"] = self._input_wait
-            if self._cancel is not None:
-                params["_cancel"] = self._cancel
-            params["_step_id"] = f"{self._prefixe}{sid}"
-            if stype == "workflow":
-                params["_engine"], params["_step_id"] = self, sid
+            params = self.parametres(step, sid)
 
-            handler = REGISTRY.get(stype)
-            if handler is None:
+            if stype not in REGISTRY:
                 msg = f"Unknown node type: '{stype}'"
                 print(c(RED, f"  ✗  {msg}"))
                 self._store(sid, {"output": "", "status": "error"})
@@ -649,9 +682,7 @@ class WorkflowEngine:
                 continue
 
             t0     = time.time()
-            blocked = (sandbox.violation(params.get("path", ""), self._sandbox_roots)
-                       if self._sandbox_roots and stype in sandbox.FILE_STEP_TYPES else None)
-            result = {"output": blocked, "status": "error"} if blocked else handler(params)
+            result = self.executer(step, params)
             dur    = round(time.time() - t0, 1)
             self._store(sid, result)
 
@@ -674,26 +705,12 @@ class WorkflowEngine:
                 self._sauver(current_id, step_num, self.visits)
 
             # ── print & emit outcome ───────────────────────────────────────
-            if result.get("status") == "error":
-                raw  = str(result.get("output", "error"))
-                prev = raw[:200].replace("\n", " ⏎ ")
-                print(c(RED, f"  ✗  {prev}"))
-                self._emit({"type": "step_error", "step_id": sid, "output": raw,
-                            "duration": dur, "returncode": result.get("returncode")})
-                if not step.get("continue_on_error"):
-                    self._abort()
-                    return self._result("error", raw, sid)
-            else:
-                raw  = str(result.get("output", ""))
-                prev = raw[:120].replace("\n", " ⏎ ")
-                if len(raw) > 120:
-                    prev += "…"
-                print(c(GRN, f"  ✓  {prev}"))
-                fin = {"type": "step_done", "step_id": sid, "output": raw,
-                       "duration": dur, "returncode": result.get("returncode")}
-                if stype == "route":
-                    fin["raison"] = result["raison"]
-                self._emit(fin)
+            echec = result.get("status") == "error"
+            raw = self.annoncer(sid, result, dur,
+                                **({"raison": result["raison"]} if stype == "route" and not echec else {}))
+            if echec and not step.get("continue_on_error"):
+                self._abort()
+                return self._result("error", raw, sid)
 
         rule()
         print(c(BOLD, c(GRN, "\n  ✅  Workflow complete.\n")))

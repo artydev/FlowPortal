@@ -1,6 +1,6 @@
 # 08.07 · Limite de simultanéité (max_workers)
 
-Étape : [08 · Étape parallel](../README.md) · statut : à faire
+Étape : [08 · Étape parallel](../README.md) · statut : fait
 
 ## Objectif
 
@@ -27,4 +27,8 @@ python evolution-graphe/lancer_tests.py 08-etape-parallele/07-max-workers
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-23)
+
+- `max_workers` au-delà du nombre de branches est sans effet ; 0, un texte ou un booléen sont refusés par `--check`.

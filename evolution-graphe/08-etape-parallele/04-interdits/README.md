@@ -1,6 +1,6 @@
 # 08.04 · Types interdits dans une branche
 
-Étape : [08 · Étape parallel](../README.md) · statut : à faire
+Étape : [08 · Étape parallel](../README.md) · statut : fait
 
 ## Objectif
 
@@ -30,5 +30,14 @@ python evolution-graphe/lancer_tests.py 08-etape-parallele/04-interdits
 
 ## Fini quand
 
-- [ ] tests verts
-- [ ] documentation régénérée
+- [x] tests verts
+- [x] documentation régénérée
+
+## Réalisation (2026-12-23)
+
+- `end` est interdit aussi : il terminerait le workflow. Liste : `TYPES_INTERDITS` dans `nodes/parallel_node.py`.
+- `skip_if`, `next`, `set`, `continue_on_error`… dans une branche : erreur, car les ignorer en silence serait trompeur.
+- Nom de branche : lisible dans un gabarit, et ni `output`, ni `status`, ni `returncode`, ni `visits`.
+- Avertissement quand une branche lit le résultat d'une autre.
+- Étiquettes et prérequis des cartes, bac à sable, liste des fichiers écrits et règles de reprise tiennent compte des branches.
+- Documentation, `csflow.schema.json` et messages de `friendly.py` à jour. Tests : classe `ControleTests`.

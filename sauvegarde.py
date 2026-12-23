@@ -36,7 +36,7 @@ FICHIER, VERROU = "state.json", "verrou"
 DELAI_ECRITURE, DELAI_LECTURE = 3.0, 0.5       # secondes : attente d'un fichier occupé (voir _insister)
 GARDER = 50                                   # sauvegardes gardées par purger() (décision D8)
 # Étapes à effet de bord (décision D7) : interrompues, elles ont pu agir en partie. Les rejouer demande un accord.
-# Un sous-workflow en fait partie s'il contient l'une d'elles (voir non_rejouable).
+# Un sous-workflow ou une étape parallel en fait partie s'il contient l'une d'elles (voir non_rejouable).
 NON_REJOUABLES = ("shell", "python", "http_post", "file_write", "mcp_call", "agent")
 _RUN_ID = re.compile(r"[\w-]+")               # un seul nom de dossier : ni « / », ni « .. »
 
@@ -167,10 +167,7 @@ class RepriseRefusee(Exception):
 
 def non_rejouable(step: dict, dossier_workflow) -> bool:
     """L'étape a-t-elle pu agir hors du workflow avant d'être interrompue ?"""
-    etapes = [step]
-    if step.get("type") == "workflow":
-        etapes = schema.etapes_incluses({"steps": [step]}, dossier_workflow)
-    return any(s.get("type") in NON_REJOUABLES for s in etapes)
+    return any(s.get("type") in NON_REJOUABLES for s in schema.etapes_incluses({"steps": [step]}, dossier_workflow))
 
 
 def charger(dossier, run_id, texte: str, dossier_workflow, forcer: bool = False) -> dict:

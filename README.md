@@ -352,6 +352,7 @@ réécrire du code — tout en renvoyant au terminal chaque réflexion et chaque
 | `human_approval` | Pause jusqu'à l'accord ou au refus d'un humain | `message` (avec `on_approve` / `on_reject`) |
 | `workflow` | Exécuter un autre workflow comme une étape | `path`, `inputs` |
 | `route` | Faire choisir l'étape suivante par CSAgent, parmi des branches déclarées | `question`, `choices`, `default` |
+| `parallel` | Exécuter plusieurs étapes indépendantes en même temps | `branches`, `max_workers` |
 | `log` | Afficher un message | `message`, `level` |
 | `end` | Terminer le workflow | `message` |
 
@@ -408,6 +409,7 @@ Chaque nœud renvoie au moins `output` et `status`. Champs propres à chaque nœ
 | `transform` | `value` (valeur Python brute) |
 | `workflow` | `steps` (résultats des étapes du sous-workflow) |
 | `route` | `choix` (l'étape choisie, comme `output`), `raison`, `thoughts` |
+| `parallel` | un champ par branche, avec tous ses résultats : `{{collecte.paris.output}}` |
 
 Un gabarit peut descendre dans un champ qui contient un dictionnaire ou une liste : on enchaîne les clés et les
 index de liste (à partir de 0) avec des points, comme `{"var": "…"}` dans `next_if`.
@@ -479,7 +481,8 @@ Pour ne pas recopier des étapes communes, placez-les dans leur propre fichier e
 - `path` ne peut pas contenir de `{{variable}}`. Un appel circulaire, un fichier absent ou plus de 3 niveaux sont refusés ;
   `--check` les signale avant l'exécution.
 
-Exemple complet : `workflows/weather-2.yaml`, qui appelle dix fois `workflows/weather-ville.yaml`.
+Exemple complet : `evolution-graphe/04-sous-workflow/exemples/parent.yaml`. `workflows/weather-ville.yaml` peut être appelé
+de la même façon.
 
 ### `route` : CSAgent choisit la suite
 
@@ -504,6 +507,32 @@ CSAgent répond à une question par l'une des branches déclarées, et le workfl
   préférez `output_schema` et `next_if` : la règle est alors écrite dans le workflow.
 
 Exemple complet : `workflows/tri_demandes.yaml`.
+
+### `parallel` : plusieurs étapes en même temps
+
+Des appels indépendants (API, commandes, outils MCP) n'ont pas besoin de s'attendre :
+
+```yaml
+- id: collecte
+  type: parallel
+  max_workers: 5                                # facultatif ; défaut : toutes les branches, 4 au plus
+  branches:
+    paris: {type: http_get, url: "https://api.exemple.fr/paris"}
+    lyon: {type: http_get, url: "https://api.exemple.fr/lyon"}
+- id: suite
+  type: log
+  message: "{{collecte.paris.output}} / {{collecte.lyon.status_code}}"
+```
+
+- Une branche est **une seule étape**. `human_approval`, `user_input`, `agent`, `route`, `parallel`, `workflow` et `end` y
+  sont interdits : CSAgent et l'humain ne traitent qu'une demande à la fois.
+- Si une branche échoue, les autres vont jusqu'au bout, puis l'étape est en erreur ; sa sortie dit lesquelles ont échoué.
+  `continue_on_error`, `skip_if`, `next`, `set`… s'écrivent sur l'étape `parallel`, pas dans une branche.
+- Une branche ne voit pas le résultat des autres.
+- **Arrêter** tue les scripts et commandes en cours ; une requête HTTP ou un appel MCP déjà parti se termine d'abord.
+- À la reprise d'un lancement, une étape `parallel` interrompue est refaite en entier.
+
+Exemple complet : `workflows/weather-2.yaml`, qui interroge dix villes.
 
 ### `skip_if`
 
@@ -622,12 +651,14 @@ workflow/
 │   ├── log_node.py
 │   ├── transform_node.py
 │   ├── workflow_node.py     ← sous-workflows (étape workflow)
-│   └── route_node.py        ← choix de la suite par CSAgent (étape route)
+│   ├── route_node.py        ← choix de la suite par CSAgent (étape route)
+│   └── parallel_node.py     ← étapes exécutées en même temps (étape parallel)
 ├── workflows/
 │   ├── copil_projet.yaml    ← DÉMO CHEF DE PROJET : préparation d'un COPIL (en français)
 │   ├── demo_autofix.yaml    ← corrige un script cassé
 │   ├── demo_classement.yaml ← classe un ticket (output_schema) puis route sur l'urgence
 │   ├── tri_demandes.yaml    ← aiguille une demande (route) : code, procédure ou humain
+│   ├── weather-2.yaml       ← météo de dix villes interrogées en même temps (parallel)
 │   ├── demo_report.yaml     ← analyse un CSV → rapport markdown
 │   ├── demo_code_review.yaml← inspection + validation humaine + correction
 │   └── dev_fix_tests.yaml   ← tests → CSAgent corrige → re-test → validation → commit

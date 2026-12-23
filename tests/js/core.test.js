@@ -599,6 +599,20 @@ test("sous-workflow : étapes rangées sous l'étape qui appelle", () => {
   assert.deepEqual(core.listSubSteps(core.createLiveRun("x.yaml"), "a"), []);
 });
 
+test("étape parallel : branches en cours ensemble, toutes arrêtées avec le lancement", () => {
+  let run = deepFreeze(core.createLiveRun("p.yaml"));
+  const apply = (event) => (run = deepFreeze(core.reduceLiveRunEvent(run, event)));
+  apply({ type: "step_start", step_id: "p" });
+  apply({ type: "branches_start", step_id: "p", steps: ["a", "b", "c"].map((id) => ({ id, type: "shell" })) });
+  assert.deepEqual(core.listSubSteps(run, "p").map((step) => step.id), ["p/a", "p/b", "p/c"]);
+  apply({ type: "step_start", step_id: "p/a", parent: "p" });
+  apply({ type: "step_start", step_id: "p/b", parent: "p" });
+  apply({ type: "step_done", step_id: "p/a", parent: "p" });
+  assert.deepEqual(run.stepStates, { p: "run", "p/a": "ok", "p/b": "run" });
+  apply({ type: "workflow_cancelled", step_id: "p" });
+  assert.deepEqual(run.stepStates, { p: "stop", "p/a": "ok", "p/b": "stop" });
+});
+
 test("findFailedStep descend jusqu'à l'étape du sous-workflow", () => {
   const casse = { id: "a/b", status: "error" };
   assert.equal(core.findFailedStep([{ id: "a", status: "error", children: [{ id: "a/x", status: "ok" }, casse] }]), casse);

@@ -82,7 +82,7 @@ async function openWorkflowPanel(filename, launchNow) {
           <li id="step-${i}">
             <span class="step-icon">·</span>
             <span>${step.label}<small>${step.id} · ${STEP_TYPE_LABELS[step.type] || step.type}</small></span>
-            ${step.type == "workflow" ? html`<ol class="sub-step-list" id="sub-steps-${i}" aria-label="Étapes de ${step.label}" hidden></ol>` : ""}
+            ${step.type == "workflow" || step.type == "parallel" ? html`<ol class="sub-step-list${step.type == "parallel" ? " is-parallel" : ""}" id="sub-steps-${i}" aria-label="Étapes de ${step.label}" hidden></ol>` : ""}
           </li>
         `,
     )}</ol></div>
@@ -220,7 +220,7 @@ const LIVE_STEP_ICONS = {
   skip: "–",
   stop: "■",
 };
-/** Étapes du sous-workflow, sous l'étape qui l'appelle (`list` est absente pour les autres types d'étape). */
+/** Étapes du sous-workflow ou branches, sous l'étape qui les lance (`list` est absente pour les autres types d'étape). */
 function renderSubSteps(list, subSteps) {
   if (!list) return;
   const { stepStates } = appState.liveRun;

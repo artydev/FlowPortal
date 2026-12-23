@@ -1,3 +1,4 @@
+# Commandes Linux. Sous Windows, essayer workflows/weather-2.yaml.
 name: collecte-parallele
 steps:
   - id: collecte

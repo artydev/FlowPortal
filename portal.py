@@ -35,6 +35,7 @@ import sauvegarde
 import schema
 from friendly import CATEGORY_ICONS, explain_failure, friendly_title, step_kind
 from masquage import mask, nom_secret
+from nodes.parallel_node import etapes_des_branches
 from nodes.workflow_node import chemin_enfant
 
 _VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
@@ -64,33 +65,39 @@ TEMPLATES = [
 ]
 
 
+def _cles(noeud) -> dict:
+    """{clé: nœud YAML} d'un dictionnaire YAML ({} pour autre chose)."""
+    return {getattr(k, "value", None): v for k, v in noeud.value} if getattr(noeud, "id", "") == "mapping" else {}
+
+
+def _chemins_ecrits(text: str, types: tuple):
+    """(id de l'étape, nœud YAML de `path`) des étapes de ces types, branches des étapes parallel comprises
+    (« collecte/paris »)."""
+    try:
+        root = schema.yaml.compose(str(text))
+    except Exception:                                       # noqa: BLE001 : le YAML invalide est déjà signalé par schema.check
+        return
+    steps = _cles(root).get("steps")
+    for st in steps.value if getattr(steps, "id", "") == "sequence" else ():
+        kv = _cles(st)
+        sid = getattr(kv.get("id"), "value", "?")
+        for nom, etape in [(sid, kv), *((f"{sid}/{b}", _cles(v)) for b, v in _cles(kv.get("branches")).items())]:
+            if getattr(etape.get("type"), "value", None) in types and getattr(etape.get("path"), "id", "") == "scalar":
+                yield nom, etape["path"]
+
+
 def _output_warnings(text: str) -> list:
     """Avertit quand une étape file_write écrit à la racine (ni output/ ni tmp/)."""
-    try:
-        root = schema.yaml.compose(text)
-    except Exception:                                       # noqa: BLE001 : le YAML invalide est déjà signalé par schema.check
-        return []
-    if root is None or getattr(root, "id", "") != "mapping":
-        return []
     out = []
-    for k, v in root.value:
-        if getattr(k, "value", None) != "steps" or getattr(v, "id", "") != "sequence":
+    for sid, pth in _chemins_ecrits(text, ("file_write",)):
+        val = str(pth.value).strip().replace("\\", "/")
+        while val.startswith("./"):
+            val = val[2:]
+        if not val or val.startswith("{{") or val.startswith("output/") or val.startswith("tmp/"):
             continue
-        for st in v.value:
-            if getattr(st, "id", "") != "mapping":
-                continue
-            kv = {getattr(a, "value", None): b for a, b in st.value}
-            t, pth, sid = kv.get("type"), kv.get("path"), kv.get("id")
-            if getattr(t, "value", None) != "file_write" or getattr(pth, "id", "") != "scalar":
-                continue
-            val = str(pth.value).strip().replace("\\", "/")
-            while val.startswith("./"):
-                val = val[2:]
-            if not val or val.startswith("{{") or val.startswith("output/") or val.startswith("tmp/"):
-                continue
-            out.append({"level": "warn", "line": pth.start_mark.line + 1,
-                        "message": f"L'étape « {getattr(sid, 'value', '?')} » écrit « {pth.value} » à la racine : "
-                                   "rangez les fichiers produits dans output/{{run_id}}/ (par exemple output/{{run_id}}/rapport.html)."})
+        out.append({"level": "warn", "line": pth.start_mark.line + 1,
+                    "message": f"L'étape « {sid} » écrit « {pth.value} » à la racine : "
+                               "rangez les fichiers produits dans output/{{run_id}}/ (par exemple output/{{run_id}}/rapport.html)."})
     return out
 
 
@@ -252,8 +259,8 @@ class RunRecorder:
                         for k, v in (inputs or {}).items()}
 
     def _add_children(self, sid: str, steps: list) -> None:
-        """Un sous-workflow démarre : ses étapes sont rangées dans `children` de l'étape qui l'appelle, avec un id
-        « appel/salut ». Un nouveau passage dans une boucle remplace les étapes du passage précédent."""
+        """Un sous-workflow ou des branches démarrent : leurs étapes sont rangées dans `children` de l'étape qui les
+        lance, avec un id « appel/salut ». Un nouveau passage dans une boucle remplace les étapes du passage précédent."""
         parent = self._by_id.get(sid)
         if parent is None:
             return
@@ -290,7 +297,7 @@ class RunRecorder:
                 self._run_id = ev.get("run_id")
                 if ev.get("resumed") and self._reprise:
                     self._reporter()
-            elif kind == "subworkflow_start":
+            elif kind in ("subworkflow_start", "branches_start"):
                 self._add_children(sid, ev.get("steps", []))
             elif kind == "workflow_done":
                 self._done = True
@@ -468,27 +475,12 @@ class Portal:
 
     def sandbox_issues(self, text: str) -> list:
         """Erreurs (ligne, message) pour les chemins littéraux de file_read / file_write hors de output/ et documents/."""
-        try:
-            root = schema.yaml.compose(str(text))
-        except Exception:                                       # noqa: BLE001 : YAML invalide déjà signalé ailleurs
-            return []
-        if root is None or getattr(root, "id", "") != "mapping":
-            return []
         out = []
-        for k, v in root.value:
-            if getattr(k, "value", None) != "steps" or getattr(v, "id", "") != "sequence":
-                continue
-            for st in v.value:
-                if getattr(st, "id", "") != "mapping":
-                    continue
-                kv = {getattr(a, "value", None): b for a, b in st.value}
-                t, pth, sid = kv.get("type"), kv.get("path"), kv.get("id")
-                if getattr(t, "value", None) not in sandbox.FILE_STEP_TYPES or getattr(pth, "id", "") != "scalar":
-                    continue
-                problem = sandbox.static_violation(pth.value)
-                if problem:
-                    out.append({"level": "error", "line": pth.start_mark.line + 1,
-                                "message": f"L'étape « {getattr(sid, 'value', '?')} » : {problem}. Les fichiers doivent être dans documents/ ou output/{{{{run_id}}}}/."})
+        for sid, pth in _chemins_ecrits(text, sandbox.FILE_STEP_TYPES):
+            problem = sandbox.static_violation(pth.value)
+            if problem:
+                out.append({"level": "error", "line": pth.start_mark.line + 1,
+                            "message": f"L'étape « {sid} » : {problem}. Les fichiers doivent être dans documents/ ou output/{{{{run_id}}}}/."})
         return out
 
     # -- fichiers ----------------------------------------------------------
@@ -940,6 +932,10 @@ class Portal:
                 yield p
             elif s.get("type") == "workflow" and done.get("children"):
                 yield from self._written_paths(chemin_enfant(p, path.parent), done["children"], f"{done['id']}/")
+            elif s.get("type") == "parallel":
+                reussies = {e["id"] for e in done.get("children") or [] if e.get("status") == "ok"}
+                yield from (str(b["path"]) for b in etapes_des_branches(s) if b.get("type") == "file_write"
+                            and f"{done['id']}/{b['id']}" in reussies and b.get("path") and "{{" not in str(b["path"]))
 
     # -- historique ---------------------------------------------------------
     def runs(self, filename: str | None = None, limit: int = 20) -> list:

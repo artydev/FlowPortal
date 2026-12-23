@@ -24,7 +24,7 @@ jusqu'au lendemain. Après chaque étape, le moteur écrit l'état du lancement 
 | # | Sous-étape | Tests | Statut |
 | --- | --- | --- | --- |
 | 01 | [Écriture de state.json](01-ecriture/README.md) | 3 | fait |
-| 02 | [Mise à jour après chaque étape](02-apres-chaque-etape/README.md) | 1 | à faire |
+| 02 | [Mise à jour après chaque étape](02-apres-chaque-etape/README.md) | 1 | fait |
 | 03 | [Reprise depuis l'étape suivante](03-reprise/README.md) | 1 | à faire |
 | 04 | [Refus si le YAML a changé](04-yaml-modifie/README.md) | 1 | à faire |
 | 05 | [Masquage des secrets](05-secrets/README.md) | 1 | à faire |

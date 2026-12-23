@@ -483,11 +483,13 @@ class WorkflowEngine:
                             "message": f"Unknown step id: '{current_id}'"})
                 return self._result("error", f"Unknown step id: '{current_id}'", current_id)
 
+            avant = (step_num, dict(self.visits))         # compteurs du point de reprise : sans le passage qui commence
             step_num += 1
             if step_num > MAX_STEP_RUNS:
                 msg = f"Plus de {MAX_STEP_RUNS} étapes exécutées : boucle probable (next_if / next)"
                 print(c(RED, f"  ✗  {msg}"))
                 self._emit({"type": "workflow_error", "message": msg})
+                self._sauver(None, *avant)       # une reprise s'arrêterait au même endroit
                 return self._result("error", msg, current_id)
             sid   = step.get("id",   current_id)
             stype = step.get("type", "unknown")
@@ -509,6 +511,7 @@ class WorkflowEngine:
                 msg = f"étape « {sid} » : max_visits ({limit}) atteint"
                 print(c(RED, f"  ✗  {msg}"))
                 self._emit({"type": "workflow_error", "message": msg})
+                self._sauver(None, *avant)       # une reprise s'arrêterait au même endroit
                 return self._result("error", msg, sid)
 
             # Un passage compte même si l'étape est ensuite sautée par skip_if
@@ -521,14 +524,16 @@ class WorkflowEngine:
                (skip_rule is not None and eval_logic(skip_rule, self.ctx)):
                 print(c(YLW, "  ⏭  skipped"))
                 self._store(sid, {"output": "", "status": "skipped"})
-                self._emit({"type": "step_skip", "step_id": sid, "index": step_num,
-                            "total": total, "reason": str(skip_expr if skip_expr else skip_rule)})
                 # Une étape sautée poursuit le flux normal, comme si elle avait réussi : pour une porte
                 # (human_approval) c'est on_approve. Personne n'a refusé : suivre on_reject provoquait des boucles.
                 current_id = self._next_id(step, {"answer": "approved"})
                 self._sauver(current_id, step_num, self.visits)
+                self._emit({"type": "step_skip", "step_id": sid, "index": step_num,
+                            "total": total, "reason": str(skip_expr if skip_expr else skip_rule)})
                 continue
 
+            # Point de reprise tant que l'étape n'a pas abouti : ni une erreur, ni un arrêt ne le change
+            self._sauver(sid, *avant, en_cours=sid)
             self._emit({"type": "step_start", "step_id": sid,
                         "step_type": stype, "index": step_num, "total": total})
 
@@ -590,6 +595,10 @@ class WorkflowEngine:
             self._store(sid, result)
 
             if self._stopped():                  # arrêt demandé pendant l'étape
+                # Une étape qui a quand même abouti (requête HTTP…) ne sera pas rejouée. Une validation, si : l'arrêt
+                # la libère avec un refus que personne n'a donné.
+                if result.get("status") != "error" and stype != "human_approval" and not self._apply_set(step):
+                    self._sauver(self._next_id(step, result), step_num, self.visits)
                 return self._cancelled(sid)
 
             # ── set : variables d'état, sauf si l'étape a échoué et arrête le workflow ──
@@ -597,6 +606,11 @@ class WorkflowEngine:
                 probleme = self._apply_set(step)
                 if probleme and not self._set_echoue(step, sid, probleme, dur):
                     return self._result("error", probleme, sid)
+
+            # Étape faite : le point de reprise avance avant que l'interface l'apprenne
+            if result.get("status") != "error" or step.get("continue_on_error"):
+                current_id = self._next_id(step, result)
+                self._sauver(current_id, step_num, self.visits)
 
             # ── print & emit outcome ───────────────────────────────────────
             if result.get("status") == "error":
@@ -619,9 +633,6 @@ class WorkflowEngine:
                 if stype == "route":
                     fin["raison"] = result["raison"]
                 self._emit(fin)
-
-            current_id = self._next_id(step, result)
-            self._sauver(current_id, step_num, self.visits)
 
         rule()
         print(c(BOLD, c(GRN, "\n  ✅  Workflow complete.\n")))

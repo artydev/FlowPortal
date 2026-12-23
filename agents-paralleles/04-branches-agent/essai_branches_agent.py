@@ -67,9 +67,9 @@ def trois_agents_et_synthese(commande) -> tuple:
     avis = moteur.ctx.get("avis", {})
     bons = [v for v, code in CODES.items() if code in str(avis.get(v, {}).get("data"))]
     synthese = str(moteur.ctx.get("synthese", {}).get("output", ""))
-    total, somme = durees.get("avis", 0), sum(durees.get(f"avis/{v}", 0) for v in CODES)
-    return r["status"] == "done" and len(bons) == 3 and all(c in synthese for c in CODES.values()) and total < somme, (
-        f"{len(bons)}/3 codes trouvés ; {total:.1f} s ensemble, {somme:.1f} s l'un après l'autre"
+    total, chacun = durees.get("avis", 0), [durees.get(f"avis/{v}", 0) for v in CODES]
+    return r["status"] == "done" and len(bons) == 3 and all(c in synthese for c in CODES.values()) and total < sum(chacun), (
+        f"{len(bons)}/3 codes trouvés ; étape : {total:.1f} s, agents : {', '.join(f'{d:.1f} s' for d in chacun)}"
         f"\n        synthèse : {synthese[:200]}" + ("" if r["status"] == "done" else f"\n        erreur : {r['message'][:400]}"))
 
 

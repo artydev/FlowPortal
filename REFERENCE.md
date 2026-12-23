@@ -210,7 +210,7 @@ Serveur MCP (stdio, JSON-RPC 2.0) qui expose les workflows du dossier `workflows
 | `csflow_status` | `run_id` (facultatif), `wait_seconds` | état du run |
 
 État d'un run : `run_id`, `workflow`, `status` (`running` \| `done` \| `error`), `elapsed_s`, `progress`, `steps[]`
-(`id`, `type`, `status`, `duration`, `returncode`, `output` tronquée), `current_step`, `agent_last_thought`, `next`,
+(`id`, `type`, `status`, `duration`, `returncode`, `output` tronquée, et `last_thought` tant qu'un agent y travaille), `current_step`, `agent_last_thought`, `next`,
 `result`, `error`, `warnings` ; en échec : `failed_step` (`id`, `returncode`, `output` complète).
 
 `workflow` = nom de fichier seul (`demo_report` ou `demo_report.yaml`) ; chemins, `..` et fichiers cachés refusés.

@@ -1,0 +1,79 @@
+# yaml-language-server: $schema=../csflow.schema.json
+name: revue_parallele
+category: Démo
+description: Trois agents relisent le même fichier en même temps (sécurité, performance, lisibilité), puis CSAgent réunit leurs avis dans un rapport.
+
+# Chaque relecteur a son propre CSAgent, en lecture seule : il faut CSAgent 0.9.24 ou plus récent.
+# Quand choisir des agents en parallèle, et comment les écrire : docs/agents-paralleles.md
+
+inputs:
+  fichier: 'nodes/http_node.py'      # le fichier à relire, dans le dossier de FlowPortal
+
+steps:
+
+  # ── 1. le fichier existe-t-il ? sinon on s'arrête ici, avant tout appel au modèle ──
+  - id: verifier
+    type: file_read
+    description: Lecture du fichier à relire
+    path: '{{fichier}}'
+
+  # ── 2. trois avis en même temps ; un relecteur ne connaît que son prompt, ni les autres avis, ni les étapes d'avant ──
+  - id: revue
+    type: parallel
+    description: Trois relectures en même temps
+    branches:
+      securite:
+        type: agent
+        description: Sécurité
+        prompt: |
+          Lis le fichier {{fichier}} et cherche uniquement ses failles de sécurité : données non vérifiées, secrets
+          écrits en clair, commandes ou chemins construits à partir d'une saisie, erreurs passées sous silence.
+          Donne 5 remarques au plus, de la plus grave à la moins grave : numéro de ligne, risque, correction proposée.
+          N'invente rien : si tu ne trouves rien de sérieux, dis-le. Réponds en français.
+      performance:
+        type: agent
+        description: Performance
+        prompt: |
+          Lis le fichier {{fichier}} et cherche uniquement ce qui le rend lent ou gourmand en mémoire : travail répété,
+          lectures inutiles, attentes sans limite, données gardées entières en mémoire.
+          Donne 5 remarques au plus, de la plus gênante à la moins gênante : numéro de ligne, effet, correction proposée.
+          N'invente rien : si tu ne trouves rien de sérieux, dis-le. Réponds en français.
+      lisibilite:
+        type: agent
+        description: Lisibilité
+        prompt: |
+          Lis le fichier {{fichier}} et cherche uniquement ce qui le rend difficile à comprendre ou à modifier : noms
+          trompeurs, fonctions trop longues, répétitions, commentaires faux ou absents.
+          Donne 5 remarques au plus, de la plus utile à la moins utile : numéro de ligne, problème, correction proposée.
+          N'invente rien : si tu ne trouves rien de sérieux, dis-le. Réponds en français.
+
+  # ── 3. synthèse, par le CSAgent principal ; il répond en texte, l'étape suivante écrit le fichier ──
+  - id: synthese
+    type: agent
+    description: Synthèse des trois avis
+    prompt: |
+      Voici trois avis sur le fichier {{fichier}}. Réunis-les en un seul rapport Markdown, en français, sans utiliser d'outil.
+
+      # Avis sécurité
+      {{revue.securite.output}}
+
+      # Avis performance
+      {{revue.performance.output}}
+
+      # Avis lisibilité
+      {{revue.lisibilite.output}}
+
+      Commence par une phrase de conclusion. Continue avec un tableau : priorité, ligne, problème, correction, avis d'origine.
+      Classe du plus grave au moins grave, regroupe les remarques qui disent la même chose, et signale les avis qui se
+      contredisent. N'ajoute aucune remarque qui n'est pas dans ces avis.
+
+  - id: rapport
+    type: file_write
+    description: Enregistrement du rapport
+    path: 'tmp/revue_parallele.md'
+    content: "{{synthese.output}}"
+
+  - id: fin
+    type: end
+    description: Fin
+    message: "Relecture de {{fichier}} terminée : le rapport est dans tmp/revue_parallele.md."

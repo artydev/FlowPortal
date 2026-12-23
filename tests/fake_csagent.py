@@ -6,6 +6,7 @@ rien dire, comme le vrai), FAKE_AIDES (fichier où ajouter une ligne à chaque `
 « début » et « fin » de chaque question, avec le port et `--read-only`).
 
 L'instruction peut dire quoi faire : [attends 1.5], [réponds …], [puis …] (réponse aux questions suivantes), [erreur …],
+[pense …] et [outil …] (une réflexion, un appel de read_file sur ce fichier, envoyés avant l'attente),
 [coupe] (ferme la connexion sans finir), [meurs] (le processus s'arrête)."""
 import argparse
 import json
@@ -68,6 +69,9 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def envoyer(self, kind, data):
+        self.wfile.write(b"data: " + json.dumps({"type": kind, "data": data}).encode() + b"\n\n"); self.wfile.flush()
+
     def do_POST(self):
         global questions
         ordres = dict(re.findall(r"\[(\w+) ?([^\]]*)\]", lire_prompt(self) or ""))
@@ -76,6 +80,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
         questions += 1
         suivre("début")
+        if "pense" in ordres:
+            self.envoyer("thought", ordres["pense"])
+        if "outil" in ordres:
+            self.envoyer("call", {"n": "read_file", "a": json.dumps({"path": ordres["outil"]})})
         time.sleep(float(ordres.get("attends", 0)))
         suivre("fin")
         if "meurs" in ordres:
@@ -86,7 +94,7 @@ class Handler(BaseHTTPRequestHandler):
             reponse = ordres.get("puis", reponse)
         fin = [] if "coupe" in ordres else [("error", ordres["erreur"])] if "erreur" in ordres else [("done", "")]
         for kind, data in [("thought", reponse), *fin]:
-            self.wfile.write(b"data: " + json.dumps({"type": kind, "data": data}).encode() + b"\n\n"); self.wfile.flush()
+            self.envoyer(kind, data)
         if mode == "silent":
             threading.Event().wait(300)
 

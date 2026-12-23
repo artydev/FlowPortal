@@ -549,6 +549,15 @@ ol.step-list small {
   font-family: "IBM Plex Mono", ui-monospace, Consolas, monospace;
   font-size: 12px;
 }
+.live-activity {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--mute);
+  font-size: 12px;
+  font-style: italic;
+}
 .decision-gate {
   border: 1px solid var(--human);
   border-radius: 10px;

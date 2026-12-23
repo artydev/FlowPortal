@@ -118,10 +118,16 @@ def parallel(params: dict) -> dict:
     moteur.annoncer_branches(sid, etapes_des_branches({"type": "parallel", "branches": branches}))
     a_faire, nouvelles = [], queue.SimpleQueue()
     verrou, agents = threading.Lock(), [0]        # verrou de a_faire et du nombre d'agents en cours
+
+    def situer(branche_id: str):
+        """Rappel d'une branche : confie ses événements au fil du moteur, au nom de la branche."""
+        return lambda ev: nouvelles.put(("evenement", None, {**ev, "step_id": branche_id, "parent": sid}, 0))
+
     for nom, branche in branches.items():
         prets = {**moteur.parametres(branche, f"{sid}/{nom}"), "_cancel": arret,
                  "_emettre": lambda ev: nouvelles.put(("evenement", None, ev, 0))}      # sous-workflow
-        prets.pop("_callback", None)              # il appellerait l'interface depuis le fil de la branche
+        if "_callback" in prets:                  # réflexions d'un agent ; sans interface, elles vont dans la console
+            prets["_callback"] = situer(f"{sid}/{nom}")
         a_faire.append((nom, branche, prets))
 
     def prendre():

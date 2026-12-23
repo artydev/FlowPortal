@@ -629,6 +629,7 @@ Dans VS Code, ajoute en première ligne : `# yaml-language-server: $schema=../cs
 | `demo_classement.yaml` | `agent` avec `output_schema` → `next_if` sur `analyse.data.urgence` |
 | `tri_demandes.yaml` | `route` : CSAgent aiguille une demande vers le code, une procédure ou un humain |
 | `weather-2.yaml` | `parallel` : dix branches qui appellent `weather-ville.yaml` en même temps (`max_workers: 5`) avec des `inputs` différents |
+| `revue_parallele.yaml` | `parallel` : trois branches `agent` relisent un fichier (sécurité, performance, lisibilité), puis un `agent` fait la synthèse et `file_write` l'enregistre |
 | `weather-ville.yaml` | sous-workflow d'une ville : requête puis fichier écrit |
 | `demo_code_review.yaml` | revue de code par l'agent |
 | `dev_fix_tests.yaml` | boucle développeur : tests → correction par CSAgent → retest → diff → validation → commit ou rollback |

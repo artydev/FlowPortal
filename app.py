@@ -214,7 +214,7 @@ _run_busy = threading.Event()          # un lancement est en cours (le portail n
 _current_cancel: threading.Event | None = None     # arrêt demandé pour le lancement en cours
 
 
-DUREE_MAX = 600                        # secondes : attente d'une réponse humaine, et durée surveillée d'un lancement
+DUREE_MAX = 600                        # secondes : attente d'une réponse humaine (un lancement, lui, n'a pas de durée limite)
 SANS_REPONSE = "Personne n'a répondu à temps : lancement mis de côté. « Reprendre » le fera repartir de cette étape."
 
 
@@ -284,7 +284,6 @@ def _start_run(path: str, inputs: dict | None = None, reprise: tuple | None = No
         return result or {"cancelled": True}
 
     sans_reponse = threading.Event()                 # arrêt faute de réponse humaine, pas à la demande de l'utilisateur
-    _wf_done = threading.Event()
     _run_busy.set()
 
     def _run():
@@ -311,40 +310,22 @@ def _start_run(path: str, inputs: dict | None = None, reprise: tuple | None = No
             except Exception:
                 print(f"[ENGINE] erreur : {exc}", flush=True)
         finally:
-            _wf_done.set()
             _run_busy.clear()
             if sans_reponse.is_set() and not error:
                 _finish(SANS_REPONSE, status="cancelled")
             else:
                 _finish(error)
 
-    def _watchdog():
-        """Timeout 10 min — émet workflow_error si le thread engine se bloque. S'il attend une réponse humaine, il
-        n'est pas bloqué : le lancement s'arrête sur cette étape, pour être repris plus tard."""
-        if not _wf_done.wait(timeout=DUREE_MAX):
-            attentes = [ev for ev in (_approval_event, _input_event) if ev is not None and not ev.is_set()]
-            if attentes:
-                sans_reponse.set()
-                cancel.set()
-                for ev in attentes:
-                    ev.set()
-                return
-            try:
-                eel.receiveEvent({"type": "workflow_error",
-                                  "message": "Timeout : workflow bloqué > 10 min"})
-            except Exception:
-                pass
-            _run_busy.clear()
-            _finish("Timeout : workflow bloqué > 10 min")
-
-    threading.Thread(target=_run,      daemon=True).start()
-    threading.Thread(target=_watchdog, daemon=True).start()
+    threading.Thread(target=_run, daemon=True).start()
     return {"status": "started"}
 
 
 @eel.expose
 def run_workflow(path: str) -> dict:
-    return _start_run(path)
+    if _run_busy.is_set():
+        return {"ok": False, "error": "Un workflow est déjà en cours d'exécution."}
+    _start_run(path)
+    return {"ok": True}
 
 
 @eel.expose

@@ -40,6 +40,7 @@ pour cela un état à jour dans `sauvegardes/<run_id>/state.json`, effacé quand
 - Une étape à effet de bord (`shell`, `python`, `http_post`, `file_write`, `mcp_call`, `agent`) interrompue ou en échec
   n'est rejouée qu'après confirmation (**Reprendre quand même**) : elle a pu agir en partie.
 - Un sous-workflow interrompu est rejoué depuis son début.
+- Un lancement n'a pas de durée limite : **Arrêter** l'interrompt, et chaque étape a son propre `timeout`.
 - Une validation ou une saisie restée sans réponse (10 minutes) n'est pas un refus : le lancement s'arrête sur cette étape
   et peut être repris plus tard, même le lendemain.
 - Les valeurs secrètes (variables d'environnement, entrées comme `api_key`) sont masquées dans la sauvegarde.
@@ -324,7 +325,7 @@ workflow.yaml
      ├── transform                 →  Python eval (restreint)
      ├── log / end                 →  affichage, fin du workflow
      ├── human_approval            →  pause jusqu'à la décision d'un humain
-     └── agent                     →  CSAgent /api/chat  (flux SSE)
+     └── agent                     →  CSAgent POST /api/chat  (flux SSE)
                                            ↑
                                      moteur de raisonnement en C#
                                      lit des fichiers, lance des commandes,

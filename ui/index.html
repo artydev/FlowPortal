@@ -688,7 +688,11 @@ const store = {
     store.logLines = [];
     store.log('wf', 'Démarrage…');
     try {
-      await eel.run_workflow(store.currentPath)();
+      const res = await eel.run_workflow(store.currentPath)();
+      if (!res.ok) {
+        store.running = false;
+        store.log('err', res.error);
+      }
     } catch (err) {
       console.error('[CSFlow] run error:', err);
       store.running = false;

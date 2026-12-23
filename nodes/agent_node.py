@@ -86,12 +86,23 @@ def _drop_connection(resp) -> None:
             pass
 
 
+def _lever_delai(resp) -> None:
+    """Retire le délai de lecture de la prise : passé la connexion, c'est _Stream qui mesure le silence."""
+    try:
+        resp.fp.raw._sock.settimeout(None)
+    except AttributeError:
+        pass                                                # la prise garde son délai : une réponse humaine tardive échouera
+
+
 class _Stream:
     """Flux SSE lu dans un thread à part : le thread appelant n'est jamais bloqué sur le réseau.
 
     Il peut donc réagir à l'arrêt (`cancel`) en moins d'une seconde, quelle que soit la plate-forme
     (couper un socket depuis un autre thread ne débloque pas toujours la lecture, notamment sous Windows).
     Les erreurs réseau (délai dépassé, connexion refusée…) sont relancées dans le thread appelant.
+
+    Une fois la connexion établie, le silence se mesure côté appelant, et seulement pendant qu'il attend une ligne :
+    le temps que met une personne à répondre à une demande d'accord ne compte pas.
     """
 
     POLL = 0.2
@@ -107,6 +118,7 @@ class _Stream:
         try:
             resp = urlopen(self._req, timeout=self._timeout)
             self._resp = resp
+            _lever_delai(resp)
             try:
                 if self._abandoned.is_set():
                     return
@@ -132,15 +144,19 @@ class _Stream:
         return False
 
     def __iter__(self):
+        attente = time.monotonic()
         while True:
             try:
                 kind, value = self._q.get(timeout=self.POLL)
             except queue.Empty:
                 if self._cancel is not None and self._cancel.is_set():
                     return                           # arrêt demandé : l'appelant le constate et s'en va
+                if time.monotonic() - attente >= self._timeout:
+                    raise TimeoutError(f"aucune donnée depuis {self._timeout}s")
                 continue
             if kind == "line":
                 yield value
+                attente = time.monotonic()           # l'appelant a pu attendre une personne
             elif kind == "end":
                 return
             else:

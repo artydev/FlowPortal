@@ -130,6 +130,9 @@ Prises par Artydev le 2026-12-23.
 
 ## Méthode
 
+Le projet a sa propre branche longue, `evolution-agents`, créée depuis `main`. Chaque étape y arrive par une pull request ; la branche
+rejoint `main` à la fin d'une phase.
+
 La même que pour `evolution-graphe/` : une sous-étape à la fois, ses tests écrits d'abord, puis la suite complète et
 `engine.py --check` ; un commit par sous-étape ; un `RAPPORT.md` en français à la fin de chaque étape. Les tests prévus sont décrits
 dans chaque README et seront écrits au début de l'étape. Ils utilisent un faux CSAgent, sauf mention contraire.

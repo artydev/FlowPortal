@@ -1,6 +1,6 @@
 # 07.08 · Purge des anciennes sauvegardes
 
-Étape : [07 · Sauvegarde et reprise d'un lancement](../README.md) · statut : à faire
+Étape : [07 · Sauvegarde et reprise d'un lancement](../README.md) · statut : fait
 
 ## Objectif
 
@@ -27,4 +27,11 @@ python evolution-graphe/lancer_tests.py 07-reprise/08-purge
 
 ## Fini quand
 
-- [ ] tests verts
+- [x] tests verts
+
+## Réalisation (2026-12-23)
+
+- La purge passe au démarrage du portail. Un lancement en cours dans une autre fenêtre n'est jamais effacé.
+- Seuls les fichiers écrits par FlowPortal sont supprimés : un dossier qui contient autre chose est laissé en place.
+- 3 tests ajoutés (`tests/test_reprise.py`, classe `PurgeTests`).
+- **Reste à faire par l'équipe** : valider le nombre (D8).

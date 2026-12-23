@@ -32,6 +32,7 @@ import masquage
 import schema
 
 FICHIER, VERROU = "state.json", "verrou"
+GARDER = 50                                   # sauvegardes gardées par purger() (décision D8)
 # Étapes à effet de bord (décision D7) : interrompues, elles ont pu agir en partie. Les rejouer demande un accord.
 # Un sous-workflow en fait partie s'il contient l'une d'elles (voir non_rejouable).
 NON_REJOUABLES = ("shell", "python", "http_post", "file_write", "mcp_call", "agent")
@@ -200,3 +201,11 @@ def lister(dossier) -> list:
         return [r.name for r in sorted(reps, key=lambda r: r.stat().st_mtime)]
     except OSError:
         return []
+
+
+def purger(dossier, garder: int = GARDER) -> None:
+    """Ne garde que les `garder` sauvegardes les plus récentes. Un lancement en cours d'exécution n'est jamais effacé."""
+    run_ids = lister(dossier)
+    for run_id in run_ids[:max(0, len(run_ids) - garder)]:
+        if not en_cours_d_execution(dossier, run_id):
+            supprimer(dossier, run_id)

@@ -30,7 +30,7 @@ jusqu'au lendemain. Après chaque étape, le moteur écrit l'état du lancement 
 | 05 | [Masquage des secrets](05-secrets/README.md) | 1 | fait |
 | 06 | [Étapes non rejouables](06-non-rejouables/README.md) | 2 | fait |
 | 07 | [Bouton Reprendre dans le portail](07-portail/README.md) | manuel | fait |
-| 08 | [Purge des anciennes sauvegardes](08-purge/README.md) | 1 | à faire |
+| 08 | [Purge des anciennes sauvegardes](08-purge/README.md) | 1 | fait |
 
 Lancer tous les tests de l'étape :
 

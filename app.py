@@ -103,6 +103,7 @@ def _assist_agent(params: dict) -> dict:
 
 ASSIST = _assist.Assistant(PORTAL, APP_DIR, lambda p: _assist_agent(p))
 ASSIST.cleanup_stale()
+sauvegarde.purger(PORTAL.sauvegardes)
 PORTAL.retrouver_interrompus()                    # lancements coupés par une fermeture ou un plantage : à reprendre
 
 eel.init(str(RES_DIR / "ui"))

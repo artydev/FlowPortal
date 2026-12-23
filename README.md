@@ -33,7 +33,8 @@ les valeurs des variables d'environnement qui ressemblent à des secrets, comme 
 
 **Reprendre** un lancement arrêté, en erreur ou interrompu (portail fermé, plantage) : ouvrez-le dans l'historique, où il
 porte la mention « à reprendre ». Il repart de l'étape où il s'est arrêté, sans refaire les précédentes. Le portail tient
-pour cela un état à jour dans `sauvegardes/<run_id>/state.json`, effacé quand le lancement se termine.
+pour cela un état à jour dans `sauvegardes/<run_id>/state.json`, effacé quand le lancement se termine
+(les 50 plus récents sont gardés).
 
 - Le workflow ne doit pas avoir changé depuis ; sinon, relancez-le. Les sous-workflows ne sont pas vérifiés.
 - Une étape à effet de bord (`shell`, `python`, `http_post`, `file_write`, `mcp_call`, `agent`) interrompue ou en échec

@@ -518,5 +518,37 @@ class NonRejouablesTests(Base):
         self.assertEqual({*sauvegarde.NON_REJOUABLES, *sans_effet, "workflow"}, set(engine.REGISTRY))
 
 
+class PurgeTests(Base):
+    """07.08 : seules les sauvegardes récentes sont gardées."""
+
+    def creer(self, nombre):
+        for i in range(nombre):
+            sauvegarde.ecrire(self.sauvegardes, f"r{i}", {"n": i})
+            os.utime(self.sauvegardes / f"r{i}", (1000 + i, 1000 + i))
+
+    def test_garde_les_plus_recentes(self):
+        self.creer(5)
+        sauvegarde.purger(self.sauvegardes, garder=2)
+        self.assertEqual(sauvegarde.lister(self.sauvegardes), ["r3", "r4"])
+        sauvegarde.purger(self.sauvegardes)
+        self.assertEqual(sauvegarde.lister(self.sauvegardes), ["r3", "r4"])
+
+    def test_epargne_un_lancement_en_cours(self):
+        self.creer(3)
+        verrou = sauvegarde.Verrou(self.sauvegardes, "r0")
+        os.utime(self.sauvegardes / "r0", (1000, 1000))
+        sauvegarde.purger(self.sauvegardes, garder=1)
+        self.assertEqual(sauvegarde.lister(self.sauvegardes), ["r0", "r2"])
+        verrou.liberer()
+
+    def test_ne_touche_pas_au_reste(self):
+        """dossier absent, ou fichiers que FlowPortal n'a pas écrits"""
+        sauvegarde.purger(self.dossier / "absent")
+        self.creer(1)
+        (self.sauvegardes / "r0" / "notes.txt").write_text("à moi", encoding="utf-8")
+        sauvegarde.purger(self.sauvegardes, garder=0)
+        self.assertEqual([p.name for p in (self.sauvegardes / "r0").iterdir()], ["notes.txt"])
+
+
 if __name__ == "__main__":
     unittest.main()

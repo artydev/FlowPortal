@@ -1,6 +1,6 @@
 # Agents en parallèle : étude et feuille de route
 
-Date : 2026-12-23 · Statut : **étude, étapes 00 et 01 terminées, étape 02 prête, à essayer sur le PC** · Fait suite à l'étape 08 de
+Date : 2026-12-23 · Statut : **étude, étapes 00 à 02 terminées, étape 03 prête, à essayer sur le PC** · Fait suite à l'étape 08 de
 [`evolution-graphe/`](../evolution-graphe/AVANCEMENT.md)
 
 ## En bref
@@ -67,7 +67,7 @@ branche.
 ### Ce qui bloque dans CSAgent
 
 - **Aucun mode lecture seule.** Même sans `--yes`, `sh` et `copy_file` écrivent sans demander d'accord (essai : deux fichiers écrits,
-  aucune demande). Refuser toutes les demandes d'accord ne suffit donc pas. Il faut une petite option côté CSAgent (étape 03).
+  aucune demande). Refuser toutes les demandes d'accord ne suffit donc pas. Il faut une petite option côté CSAgent (étape 03 : `--read-only`, CSAgent 0.9.24).
 - **La consommation n'est pas transmise** par l'API : FlowPortal ne peut pas afficher les jetons de chaque agent (étape 06).
 
 ## Choix retenu
@@ -101,8 +101,8 @@ flowchart LR
 | --- | --- | --- | --- | --- | --- |
 | 00 | [Essai sur le PC et décisions](00-essai-pc/README.md) | 0 · vérifier | — | 2/2 | fait |
 | 01 | [Socle : longues instructions, longs lancements](01-socle/README.md) | 1 · préparer | — | 2/2 | fait |
-| 02 | [Un CSAgent par agent](02-agent-dedie/README.md) | 1 · préparer | 00 | 5/5 | codé et testé, reste l'essai sur le PC |
-| 03 | [Agents en lecture seule](03-lecture-seule/README.md) | 1 · préparer | — | 0/3 | à faire |
+| 02 | [Un CSAgent par agent](02-agent-dedie/README.md) | 1 · préparer | 00 | 5/5 | fait |
+| 03 | [Agents en lecture seule](03-lecture-seule/README.md) | 1 · préparer | — | 3/3 | codé et testé, reste l'essai sur le PC et la publication de CSAgent 0.9.24 |
 | 04 | [Étape `agent` dans une branche `parallel`](04-branches-agent/README.md) | 2 · agents lecteurs | 01, 02, 03 | 0/6 | à faire |
 | 05 | [Suivi dans le portail et exemple complet](05-portail/README.md) | 2 · agents lecteurs | 04 | 0/4 | à faire |
 | 06 | [Coût par agent](06-cout/README.md) | 3 · facultatif | 05 | 0/3 | à faire |

@@ -1,6 +1,6 @@
 # Rapport · Étape 02 · Un CSAgent par agent
 
-Date : 2026-12-23 · Statut : **codé et testé**, reste un essai sur le PC · Branche : `claude/project-thread-nmkssp` (vers `evolution-agents`)
+Date : 2026-12-23 · Statut : **fait**, essayé sur le PC · Branche : `claude/project-thread-nmkssp` (vers `evolution-agents`)
 
 ## En bref
 
@@ -37,14 +37,22 @@ a disparu. Dans le doute, FlowPortal ne touche à rien.
 | Vrai portail tué de force, puis relancé | les deux restes sont arrêtés, le nouveau CSAgent démarre |
 | Python pour Windows, sous Wine | 22 des 23 nouveaux tests passent ; le dernier (`CSAGENT_URL`) n'a pas pu être conclu, Wine lui-même s'arrêtant |
 
-Wine imite Windows sans le remplacer : l'essai sur le PC reste nécessaire.
+### Sur le PC (Windows, vrai CSAgent, vrai modèle), le 2026-12-23
+
+| Essai | Résultat |
+| --- | --- |
+| Usage normal | OK : démarré en 0,58 s, arrêté en 0,51 s |
+| Arrêt au démarrage | OK : tout est fini en 0,72 s |
+| Plantage | OK : l'agent laissé est arrêté |
+
+La suite complète des tests sur le PC n'a pas encore été rapportée.
 
 ## À savoir
 
 1. **Clé du modèle absente** : CSAgent démarre quand même. L'erreur « API Key not set. » arrive à la première question.
 2. **Plantage** : les agents restent actifs jusqu'au prochain démarrage du portail.
 3. **Arrêt de force** : un agent dédié n'a rien à enregistrer. Le CSAgent principal garde son arrêt en deux temps.
-4. **Non essayés** : Windows réel, vrai modèle, exécutable compilé.
+4. **Non essayé** : FlowPortal en exécutable compilé.
 
 ## Essai sur le PC
 

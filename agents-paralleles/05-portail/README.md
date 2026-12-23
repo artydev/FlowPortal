@@ -1,6 +1,6 @@
 # 05 · Suivi dans le portail et exemple complet
 
-Phase 2 · statut : codé et testé, reste l'essai sur le PC · dépend de : 04
+Phase 2 · statut : fait · dépend de : 04
 
 ## Objectif
 
@@ -54,5 +54,5 @@ quand utiliser des agents en parallèle, et qu'un agent de branche ne connaît q
 
 ## Fini quand
 
-- [ ] `revue_parallele.yaml` donne une synthèse utile sur un vrai fichier
-- [ ] **c'est la première version complète** : décider ici de la phase 3
+- [x] `revue_parallele.yaml` donne une synthèse utile sur un vrai fichier
+- [ ] **c'est la première version complète** : décider ici de la phase 3 (décision à prendre après usage)

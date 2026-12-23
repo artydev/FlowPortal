@@ -60,7 +60,7 @@ flowchart LR
 | 05 | [Variables d'état (state: et set:)](05-variables-etat/README.md) | P6 | Phase 2 | 00 | 6/6 | 15 | fait |
 | 06 | [Étape route : le LLM choisit parmi des branches déclarées](06-etape-route/README.md) | P8 | Phase 2 | 02, 03 | 5/5 | 10 | fait |
 | 07 | [Sauvegarde et reprise d'un lancement](07-reprise/README.md) | P4 | Phase 3 | 00, 01, 05 | 8/8 | 10 | fait |
-| 08 | [Étape parallel](08-etape-parallele/README.md) | P5 | Phase 3 | 00 | 0/7 | 10 | à faire |
+| 08 | [Étape parallel](08-etape-parallele/README.md) | P5 | Phase 3 | 00 | 7/7 | 10 | fait |
 
 Statuts : à faire · en cours · fait · reporté.
 
@@ -174,13 +174,13 @@ Ne plus tout relancer après un plantage, une fermeture du portail ou une valida
 
 Exécuter en même temps des appels indépendants (plusieurs requêtes HTTP ou MCP, plusieurs commandes) au lieu de les enchaîner. Chaque branche est une étape d'un seul nœud ; leurs résultats sont rangés sous l'id de l'étape `parallel` (`{{collecte.meteo.output}}`).
 
-- [ ] [08.01 Exécution des branches et résultats](08-etape-parallele/01-execution/README.md) · 1 tests
-- [ ] [08.02 Exécution réellement simultanée](08-etape-parallele/02-simultaneite/README.md) · 1 tests
-- [ ] [08.03 Échec d'une branche](08-etape-parallele/03-erreurs/README.md) · 2 tests
-- [ ] [08.04 Types interdits dans une branche](08-etape-parallele/04-interdits/README.md) · 3 tests
-- [ ] [08.05 Arrêt pendant les branches](08-etape-parallele/05-annulation/README.md) · 1 tests
-- [ ] [08.06 Événements par branche](08-etape-parallele/06-evenements/README.md) · 1 tests
-- [ ] [08.07 Limite de simultanéité (max_workers)](08-etape-parallele/07-max-workers/README.md) · 1 tests
+- [x] [08.01 Exécution des branches et résultats](08-etape-parallele/01-execution/README.md) · 1 tests
+- [x] [08.02 Exécution réellement simultanée](08-etape-parallele/02-simultaneite/README.md) · 1 tests
+- [x] [08.03 Échec d'une branche](08-etape-parallele/03-erreurs/README.md) · 2 tests
+- [x] [08.04 Types interdits dans une branche](08-etape-parallele/04-interdits/README.md) · 3 tests
+- [x] [08.05 Arrêt pendant les branches](08-etape-parallele/05-annulation/README.md) · 1 tests
+- [x] [08.06 Événements par branche](08-etape-parallele/06-evenements/README.md) · 1 tests
+- [x] [08.07 Limite de simultanéité (max_workers)](08-etape-parallele/07-max-workers/README.md) · 1 tests
 
 ## Définition commune de « fini »
 
@@ -206,7 +206,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | D6 | Profondeur maximale des sous-workflows (proposition : 3) | 04.04 | 3 niveaux sous le workflow principal, constante `MAX_PROFONDEUR` (retenu par défaut, à confirmer par l'équipe) | 2026-12-22 |
 | D7 | Types d'étapes non rejouables lors d'une reprise | 07.06 | `shell`, `python`, `http_post`, `file_write`, `mcp_call`, `agent`, et tout sous-workflow qui en contient une ; constante `NON_REJOUABLES` (retenu par défaut, à confirmer par l'équipe) | 2026-12-23 |
 | D8 | Nombre de sauvegardes gardées (proposition : 50) | 07.08 | 50, constante `GARDER` (retenu par défaut, à confirmer par l'équipe) | 2026-12-23 |
-| D9 | L'étape `parallel` est-elle utile pour nos workflows actuels, ou reportée ? | 08 | | |
+| D9 | L'étape `parallel` est-elle utile pour nos workflows actuels, ou reportée ? | 08 | utile : faite, et `weather-2.yaml` interroge ses villes en parallèle (décidé par Artydev) | 2026-12-23 |
 
 ## Journal d'avancement
 
@@ -266,6 +266,9 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-23 | 07.08 | `sauvegarde.purger()`, appelée au démarrage du portail : les 50 sauvegardes les plus récentes sont gardées (D8). 3 tests ajoutés. | Claude |
 | 2026-12-23 | 07 | Étape terminée : 10/10 dans `lancer_tests.py 07-reprise`, 631/631 dans la suite existante, 40/40 en JavaScript, `engine.py --check` sans erreur sur les 38 workflows. Parcours vérifié dans Chromium, portail tué puis rouvert. Non essayé sous Windows. Rapport : [07-reprise/RAPPORT.md](07-reprise/RAPPORT.md). | Claude |
 | 2026-12-23 | 07 | Correctif Windows : `state.json` occupé par un autre programme (« Accès refusé », 1 erreur sur 631 dans la suite lancée sous Windows). Écriture, effacement et lecture réessaient un court moment. 4 tests ajoutés, dont un propre à Windows. | Claude |
+| 2026-12-23 | 08.01 à 08.07 | Étape `parallel` (`nodes/parallel_node.py`) : branches exécutées dans des fils à part, événements émis par le seul fil du moteur. Contrôle par `--check`, arrêt, reprise, affichage côte à côte dans le portail, documentation et `csflow.schema.json`. 26 tests Python dans le nouveau fichier `tests/test_parallele.py` et 1 test JavaScript. | Claude |
+| 2026-12-23 | 08 | `weather-2.yaml` interroge ses dix villes en parallèle, 5 à la fois, avec les mêmes fichiers produits que `weather.yaml`. | Claude |
+| 2026-12-23 | 08 | Étape terminée : 10/10 dans `lancer_tests.py 08-etape-parallele`, 661 tests dans la suite existante, 41/41 en JavaScript, `engine.py --check` sans erreur sur les 38 workflows. Non essayé sous Windows. Rapport : [08-etape-parallele/RAPPORT.md](08-etape-parallele/RAPPORT.md). | Claude |
 
 ## Contenu du dossier
 

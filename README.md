@@ -562,7 +562,11 @@ Exemple complet : `workflows/weather-2.yaml`, qui appelle `workflows/weather-vil
   le résultat par une étape suivante. Il faut **CSAgent 0.9.24** ou plus récent.
 - **Trois agents au plus** travaillent en même temps, même avec un `max_workers` plus grand ; les autres attendent leur tour.
 - `output_schema` fonctionne comme ailleurs : `{{revue.securite.data.gravite}}`. `csagent_url` et `csagent_key` sont refusés.
+- Dans le portail et le chat, chaque agent au travail montre sa dernière réflexion et l'outil qu'il utilise.
 - Le journal d'un agent en échec est gardé dans `tmp/agents/`.
+
+Exemple complet : `workflows/revue_parallele.yaml`. Quand s'en servir, et comment écrire les instructions :
+[docs/agents-paralleles.md](docs/agents-paralleles.md).
 
 ### `skip_if`
 
@@ -690,6 +694,7 @@ workflow/
 │   ├── demo_classement.yaml ← classe un ticket (output_schema) puis route sur l'urgence
 │   ├── tri_demandes.yaml    ← aiguille une demande (route) : code, procédure ou humain
 │   ├── weather-2.yaml       ← météo de dix villes interrogées en même temps (parallel)
+│   ├── revue_parallele.yaml ← trois agents relisent un fichier en même temps, puis une synthèse
 │   ├── demo_report.yaml     ← analyse un CSV → rapport markdown
 │   ├── demo_code_review.yaml← inspection + validation humaine + correction
 │   └── dev_fix_tests.yaml   ← tests → CSAgent corrige → re-test → validation → commit

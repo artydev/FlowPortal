@@ -69,13 +69,13 @@ branche.
   aucune demande). Refuser toutes les demandes d'accord ne suffit donc pas. Il faut une petite option côté CSAgent (étape 03).
 - **La consommation n'est pas transmise** par l'API : FlowPortal ne peut pas afficher les jetons de chaque agent (étape 06).
 
-## Choix proposé
+## Choix retenu
 
 **Un processus CSAgent neuf par branche, arrêté dès que la branche est finie.**
 
 | Solution | Pour | Contre |
 | --- | --- | --- |
-| **A. Un processus par agent** (proposée) | tout est séparé d'office ; aucun changement de CSAgent pour la séparation ; **Arrêter** tue vraiment l'agent | plusieurs processus à surveiller |
+| **A. Un processus par agent** (retenue, A1) | tout est séparé d'office ; aucun changement de CSAgent pour la séparation ; **Arrêter** tue vraiment l'agent | plusieurs processus à surveiller |
 | B. Des sessions dans un seul CSAgent | un seul processus | il faut séparer un par un la conversation, la mémoire, les accords, les terminaux et Excel ; un oubli mélange deux agents |
 | C. Un seul CSAgent, sans rien changer | rien à faire | mélange des accords et des mémoires : à exclure |
 
@@ -98,7 +98,7 @@ flowchart LR
 
 | # | Étape | Phase | Dépend de | Sous-étapes | Statut |
 | --- | --- | --- | --- | --- | --- |
-| 00 | [Essai sur le PC et décisions](00-essai-pc/README.md) | 0 · vérifier | — | 0/2 | à faire |
+| 00 | [Essai sur le PC et décisions](00-essai-pc/README.md) | 0 · vérifier | — | 1/2 | en cours |
 | 01 | [Socle : longues instructions, longs lancements](01-socle/README.md) | 1 · préparer | — | 0/2 | à faire |
 | 02 | [Un CSAgent par agent](02-agent-dedie/README.md) | 1 · préparer | 00 | 0/5 | à faire |
 | 03 | [Agents en lecture seule](03-lecture-seule/README.md) | 1 · préparer | — | 0/3 | à faire |
@@ -110,15 +110,17 @@ flowchart LR
 
 **L'objectif est atteint à la fin de l'étape 05.** La phase 3 se décide après usage. L'étape 01 est utile même si le projet s'arrête là.
 
-## Décisions à prendre
+## Décisions
+
+Prises par Artydev le 2026-12-23.
 
 | # | Question | Proposition | Étape | Décision |
 | --- | --- | --- | --- | --- |
-| A1 | Un processus par agent, ou des sessions dans CSAgent ? | un processus par agent | 02 | |
-| A2 | Ajouter une option `--read-only` à CSAgent ? | oui : sans elle, la lecture seule n'est qu'une consigne au modèle | 03 | |
-| A3 | Combien d'agents en même temps, au plus ? | 3, à ajuster après l'étape 00 | 04 | |
-| A4 | Si un agent échoue ? | comme pour `parallel` aujourd'hui : les autres finissent, l'étape est en erreur ; `continue_on_error` laisse la synthèse se faire | 04 | |
-| A5 | Autoriser aussi `route` et les sous-workflows avec agent dans une branche ? | pas dans la première version | 04 | |
+| A1 | Un processus par agent, ou des sessions dans CSAgent ? | un processus par agent | 02 | un processus par agent |
+| A2 | Ajouter une option `--read-only` à CSAgent ? | oui : sans elle, la lecture seule n'est qu'une consigne au modèle | 03 | oui, ajouter `--read-only` |
+| A3 | Combien d'agents en même temps, au plus ? | 3, à ajuster après l'étape 00 | 04 | 3 agents en même temps |
+| A4 | Si un agent échoue ? | comme pour `parallel` aujourd'hui : les autres finissent, l'étape est en erreur ; `continue_on_error` laisse la synthèse se faire | 04 | l'étape est en erreur, les autres agents continuent |
+| A5 | Autoriser aussi `route` et les sous-workflows avec agent dans une branche ? | pas dans la première version | 04 | pas de routage dans cette version ; les sous-workflows avec agent restent exclus aussi, selon la proposition |
 
 ## Hors périmètre
 

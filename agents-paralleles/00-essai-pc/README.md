@@ -1,6 +1,6 @@
 # 00 · Essai sur le PC et décisions
 
-Phase 0 · statut : à faire · dépend de : rien
+Phase 0 · statut : en cours · dépend de : rien
 
 ## Objectif
 
@@ -32,9 +32,9 @@ Si tout va bien, recommencer avec 5 agents : `py agents-paralleles\00-essai-pc\e
 
 ### 00.02 · Prendre les décisions
 
-Remplir A1 à A5 dans le [README](../README.md).
+Fait le 2026-12-23 : voir A1 à A5 dans le [README](../README.md). A3 (3 agents) est à revoir si l'essai montre des refus `429`.
 
 ## Fini quand
 
 - [ ] le bilan avec 3 agents est connu
-- [ ] A1 à A5 sont décidées
+- [x] A1 à A5 sont décidées

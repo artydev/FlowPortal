@@ -559,6 +559,18 @@ test("vue graphe : findPathEdges suit les liens directs et les étapes sautées"
   assert.deepEqual(core.findPathEdges(graph, [], []), []);
 });
 
+test("vue graphe : raisons des choix d'une étape route", () => {
+  const once = deepFreeze({ id: "r", routes: [{ choix: "doc", raison: "une procédure" }] });
+  assert.deepEqual(core.describeRouteReasons(once), ["Raison du choix : une procédure"]);
+  assert.deepEqual(core.describeRouteReasons(once, "doc"), ["Raison du choix : une procédure"]);
+  assert.deepEqual(core.describeRouteReasons(once, "code"), []);
+  const loop = deepFreeze({ routes: [{ choix: "a", raison: "x" }, { choix: "b", raison: "" }, { choix: "a", raison: "y" }] });
+  assert.deepEqual(core.describeRouteReasons(loop, "a"), ["Choix 1 : x", "Choix 3 : y"]);
+  assert.equal(core.describeRouteReasons(loop)[1], "Choix 2 (b) : non précisée");
+  assert.deepEqual(core.describeRouteReasons({}), []);
+  assert.deepEqual(core.describeRouteReasons(undefined, "a"), []);
+});
+
 test("vue graphe : describeLoops", () => {
   const nodes = [{ id: "a", max_visits: null }, { id: "b", max_visits: 3 }];
   assert.deepEqual(core.describeLoops({ nodes, cycles: [["a", "b"]] }), ["Boucle : a, b (max 3 sur b)."]);

@@ -225,26 +225,40 @@ def agent(params: dict) -> dict:
     if schema is None:
         return _echange(params, prompt)
 
-    schema = {"type": "object", **schema}
+    result, erreurs = demander_json(params, prompt, {"type": "object", **schema})
+    if erreurs:
+        return {"output": _non_conforme(erreurs, result["output"]), "thoughts": result["thoughts"], "status": "error"}
+    return result
+
+
+def demander_json(params: dict, prompt: str, schema: dict, attendu: str = "à output_schema") -> tuple:
+    """Pose une question à CSAgent et vérifie que sa réponse contient un objet JSON conforme à `schema`, avec
+    MAX_RELANCES relance(s). `attendu` complète l'avertissement affiché à la relance (« réponse non conforme … »).
+
+    Rend (résultat, erreurs) :
+      - réponse conforme : résultat de l'échange avec l'objet dans `data`, [] ;
+      - réponse non conforme malgré la relance : dernier résultat, sans `data`, et la liste des erreurs ;
+      - CSAgent injoignable, arrêt demandé… : résultat en `status: error`, []."""
     cancel, emit = params.get("_cancel"), params.get("_callback")
     thoughts, erreurs = [], []
     for essai in range(1 + MAX_RELANCES):
         if essai:
             if cancel is not None and cancel.is_set():
-                return {"output": "Arrêté par l'utilisateur", "status": "error"}
-            msg = "réponse non conforme à output_schema, CSAgent est relancé : " + " ; ".join(erreurs)
+                return {"output": "Arrêté par l'utilisateur", "status": "error"}, []
+            msg = f"réponse non conforme {attendu}, CSAgent est relancé : " + " ; ".join(erreurs)
             if emit:
                 emit({"type": "agent_warning", "data": msg})
             else:
                 print(f"  {_YLW}⚠  {msg}{_RST}")
         result = _echange(params, sortie_structuree.consigne(prompt, schema, erreurs))
         if result["status"] != "ok":                 # CSAgent injoignable, arrêt demandé… : rien à vérifier
-            return result
+            return result, []
         thoughts.append(result["thoughts"])
+        result["thoughts"] = "\n".join(thoughts)
         data, erreurs = _lire_reponse(result["output"], schema)
         if not erreurs:
-            return {**result, "thoughts": "\n".join(thoughts), "data": data}
-    return {"output": _non_conforme(erreurs, result["output"]), "thoughts": "\n".join(thoughts), "status": "error"}
+            return {**result, "data": data}, []
+    return result, erreurs
 
 
 def _lire_reponse(texte: str, schema: dict):

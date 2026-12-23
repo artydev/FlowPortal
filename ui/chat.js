@@ -790,6 +790,7 @@ async function renderChatResultBody() {
       <details class="${step.status}" ${step.status === "error" ? "open" : ""}>
         <summary><span class="ri">${icons[step.status] || "·"}</span>
           <span><span class="simple-only">${friendlyStepTitle(step)}</span><span class="dev-only">${step.label || step.id} <small style="color:var(--mute)">${step.id} · ${formatDuration(step.duration)}</small></span></span></summary>
+        ${describeRouteReasons(step).map(text => html`<p style="margin:8px 0">${text}</p>`)}
         ${step.output ? html`<pre>${step.output}</pre>` : html`<pre style="color:var(--mute)">Pas de sortie.</pre>`}
       </details>`);
     container.innerHTML = html`${failure}${steps}`;

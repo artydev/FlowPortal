@@ -146,8 +146,9 @@ Règles importantes :
 
 1. `end` : fin, rien après.
 2. `human_approval` : va à `on_approve` si approuvé, sinon `on_reject`. **Si la clé visée est absente, le workflow s'arrête** (validation : avertissement).
-3. Sinon, si `next` est présent → cette étape.
-4. Sinon → l'étape **suivante dans la liste** ; si c'est la dernière, le workflow se termine.
+3. `route` : va au choix de CSAgent, sinon à `default` (sinon au premier choix). `next` est sans effet (voir 5.15).
+4. Sinon, si `next` est présent → cette étape.
+5. Sinon → l'étape **suivante dans la liste** ; si c'est la dernière, le workflow se termine.
 
 Cas particuliers :
 - Une étape **ignorée** (`skip_if`) suit la même règle (`next` si présent, sinon la suivante). Un `human_approval` ignoré part sur `on_reject`.
@@ -236,6 +237,7 @@ Mets **toujours** entre quotes les `{{variables}}` textuelles : `'{{x.output}}'`
 | Demander un texte à l'humain (saisie ou dictée) | `user_input` | le texte est aussi écrit dans un fichier |
 | Appeler un outil d'un serveur MCP (sans CSAgent) | `mcp_call` (et `mcp_tools` pour les lister) | serveur déclaré dans `mcp.json` |
 | Réutiliser un workflow existant comme une étape | `workflow` | `path` + `inputs` (5.14) |
+| Laisser CSAgent **choisir la suite** d'après le sens d'un texte | `route` | `question` + `choices` + `default` (5.15) |
 | Afficher un message | `log` | n'arrête rien |
 | Terminer | `end` | dernière étape d'une branche |
 
@@ -394,6 +396,31 @@ Sorties : `output` (message de son étape `end` : écris-en toujours une), `step
 - Trois niveaux au plus ; un workflow ne peut pas s'appeler lui-même, même indirectement.
 - Pour choisir entre deux sous-workflows, déclare deux étapes et route avec `next_if`.
 
+### 5.15 `route` — CSAgent choisit la suite
+| Clé | Obl. | Rôle |
+|---|---|---|
+| `question` | **oui** | question posée à CSAgent (accepte `{{variables}}`), brève comme un `prompt` |
+| `choices` | **oui** | dictionnaire `id d'étape: description` ; la description dit **quand** choisir cette branche |
+| `default` | non | étape suivie si la réponse n'est aucun des choix (défaut : le premier choix) ; **mets-la toujours** |
+| `csagent_url`, `csagent_key`, `timeout`, `auto_confirm` | non | comme `agent` |
+
+Sorties : `output` et `choix` (l'id choisi), `raison`, `thoughts`.
+
+```yaml
+  - id: aiguillage
+    type: route
+    question: "Quel traitement pour cette demande ? {{demande}}"
+    choices:
+      recherche_doc: "question sur la documentation ou une procédure"
+      humain: "demande ambiguë ou sensible"
+    default: humain
+```
+- N'écris ni la liste des choix ni « réponds en JSON » dans la question : tout est ajouté.
+- Prends pour `default` la branche la plus **prudente** (un humain, un simple message), jamais une action engageante.
+- Termine chaque branche par `next: <étape_commune>`, sinon elle tombe sur la branche écrite juste en dessous.
+- Si la décision tient à une valeur (urgence ≥ 4, statut), utilise plutôt `agent` avec `output_schema` puis `next_if`.
+- Dans une boucle, mets `max_visits` sur la route : chaque passage appelle CSAgent.
+
 ## 6. Environnement et chemins
 
 | Sujet | Règle |
@@ -537,7 +564,7 @@ Depuis le dossier de l'application (`workflow\`) :
 | `python engine.py workflows\mon.yaml` | exécute en terminal |
 | `python app.py` ou `FlowPortal.exe` | lance l'interface |
 
-Ce que la validation détecte : YAML invalide, `steps` vide/absent, étape non-dictionnaire, `id` manquant (avertissement) ou en double (erreur), `type` manquant/inconnu (erreur + suggestion), clé inconnue (avertissement + suggestion), paramètre **obligatoire** manquant (erreur), `next`/`on_approve`/`on_reject`/`on_max_visits` visant une étape inexistante (erreur + suggestion), `max_visits` qui n'est pas un entier ≥ 1 (erreur), étape `agent` dans une boucle sans limite (avertissement), `output_schema` mal écrit (erreur), sous-workflow absent, circulaire, trop profond ou en erreur (erreur), entrée inconnue d'un sous-workflow (avertissement), variable d'état mal déclarée ou `set` vers une variable non déclarée (erreur), lecture d'une variable d'état non déclarée (avertissement), branche `human_approval` sans cible (avertissement), variable `{{x}}` ne correspondant à aucune étape ni entrée (avertissement).
+Ce que la validation détecte : YAML invalide, `steps` vide/absent, étape non-dictionnaire, `id` manquant (avertissement) ou en double (erreur), `type` manquant/inconnu (erreur + suggestion), clé inconnue (avertissement + suggestion), paramètre **obligatoire** manquant (erreur), `next`/`on_approve`/`on_reject`/`on_max_visits` visant une étape inexistante (erreur + suggestion), `max_visits` qui n'est pas un entier ≥ 1 (erreur), étape `agent` ou `route` dans une boucle sans limite (avertissement), `output_schema` mal écrit (erreur), `route` sans choix ou dont un choix ou `default` ne désigne aucune étape (erreur), `route` sans `default` (avertissement), sous-workflow absent, circulaire, trop profond ou en erreur (erreur), entrée inconnue d'un sous-workflow (avertissement), variable d'état mal déclarée ou `set` vers une variable non déclarée (erreur), lecture d'une variable d'état non déclarée (avertissement), branche `human_approval` sans cible (avertissement), variable `{{x}}` ne correspondant à aucune étape ni entrée (avertissement).
 
 **Ce qu'elle ne détecte pas** : une étape référencée **avant** d'exister dans l'ordre d'exécution, un `skip_if` mal formé, un chemin faux, un prompt trop long, des accolades littérales. Ces points relèvent de ta relecture.
 
@@ -549,7 +576,7 @@ Dans VS Code, ajoute en première ligne : `# yaml-language-server: $schema=../cs
 
 - [ ] Première clé utile : `name:`, `description:` ; `steps:` non vide.
 - [ ] Chaque `id` est unique, en `snake_case`, et chaque `description` est lisible par un humain.
-- [ ] Chaque `type` fait partie de : `agent shell python transform file_read file_write http_get http_post human_approval user_input mcp_tools mcp_call workflow log end`.
+- [ ] Chaque `type` fait partie de : `agent shell python transform file_read file_write http_get http_post human_approval user_input mcp_tools mcp_call workflow route log end`.
 - [ ] Tous les paramètres obligatoires sont présents (`prompt`, `cmd`, `path`, `content`, `url`, `expression`, `message` pour `log`).
 - [ ] Aucune clé inventée ; pas de faute de frappe.
 - [ ] Chemins **relatifs** avec « / » (identiques Windows et Linux).
@@ -573,6 +600,7 @@ Dans VS Code, ajoute en première ligne : `# yaml-language-server: $schema=../cs
 | `demo_report.yaml` | `file_write` → `agent` (analyse et rapport) → `file_read` → `log` |
 | `demo_autofix.yaml` | boucle bornée : script cassé → `python` (échec attendu, `continue_on_error`) → `agent` (corrige, `max_visits: 3`) → retour à `python`, ou abandon |
 | `demo_classement.yaml` | `agent` avec `output_schema` → `next_if` sur `analyse.data.urgence` |
+| `tri_demandes.yaml` | `route` : CSAgent aiguille une demande vers le code, une procédure ou un humain |
 | `weather-2.yaml` | dix étapes `workflow` qui appellent `weather-ville.yaml` avec des `inputs` différents |
 | `demo_code_review.yaml` | revue de code par l'agent |
 | `dev_fix_tests.yaml` | boucle développeur : tests → correction par CSAgent → retest → diff → validation → commit ou rollback |

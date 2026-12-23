@@ -335,6 +335,7 @@ réécrire du code — tout en renvoyant au terminal chaque réflexion et chaque
 | `transform` | Expression Python | `expression` |
 | `human_approval` | Pause jusqu'à l'accord ou au refus d'un humain | `message` (avec `on_approve` / `on_reject`) |
 | `workflow` | Exécuter un autre workflow comme une étape | `path`, `inputs` |
+| `route` | Faire choisir l'étape suivante par CSAgent, parmi des branches déclarées | `question`, `choices`, `default` |
 | `log` | Afficher un message | `message`, `level` |
 | `end` | Terminer le workflow | `message` |
 
@@ -390,6 +391,7 @@ Chaque nœud renvoie au moins `output` et `status`. Champs propres à chaque nœ
 | `agent` | `thoughts` ; `data` (objet JSON vérifié) avec `output_schema` |
 | `transform` | `value` (valeur Python brute) |
 | `workflow` | `steps` (résultats des étapes du sous-workflow) |
+| `route` | `choix` (l'étape choisie, comme `output`), `raison`, `thoughts` |
 
 Un gabarit peut descendre dans un champ qui contient un dictionnaire ou une liste : on enchaîne les clés et les
 index de liste (à partir de 0) avec des points, comme `{"var": "…"}` dans `next_if`.
@@ -462,6 +464,30 @@ Pour ne pas recopier des étapes communes, placez-les dans leur propre fichier e
   `--check` les signale avant l'exécution.
 
 Exemple complet : `workflows/weather-2.yaml`, qui appelle dix fois `workflows/weather-ville.yaml`.
+
+### `route` : CSAgent choisit la suite
+
+CSAgent répond à une question par l'une des branches déclarées, et le workflow y va :
+```yaml
+- id: aiguillage
+  type: route
+  question: "Quel traitement pour cette demande ? {{demande}}"
+  choices:                                      # id d'étape : quand la choisir
+    recherche_doc: "question sur la documentation ou une procédure"
+    humain: "demande ambiguë ou sensible"
+  default: humain
+```
+
+- CSAgent ne peut répondre que par l'un des `choices` : il ne crée ni étape, ni lien. La description aide au choix.
+- Une réponse hors liste est redemandée **une fois**. Au second échec, le workflow va à `default` avec un avertissement,
+  sans s'arrêter. Sans `default`, c'est le premier choix.
+- CSAgent injoignable reste une erreur : le workflow s'arrête, ou va à `default` avec `continue_on_error`.
+- `{{aiguillage.raison}}` donne la raison du choix. Elle s'affiche aussi au survol de la flèche suivie, dans le graphe
+  d'un lancement passé.
+- `next` et `next_if` sont sans effet sur cette étape. Pour router sur une valeur calculée (urgence, montant…),
+  préférez `output_schema` et `next_if` : la règle est alors écrite dans le workflow.
+
+Exemple complet : `workflows/tri_demandes.yaml`.
 
 ### `skip_if`
 
@@ -577,11 +603,13 @@ workflow/
 │   ├── agent_node.py        ← intégration CSAgent (flux SSE)
 │   ├── log_node.py
 │   ├── transform_node.py
-│   └── workflow_node.py     ← sous-workflows (étape workflow)
+│   ├── workflow_node.py     ← sous-workflows (étape workflow)
+│   └── route_node.py        ← choix de la suite par CSAgent (étape route)
 ├── workflows/
 │   ├── copil_projet.yaml    ← DÉMO CHEF DE PROJET : préparation d'un COPIL (en français)
 │   ├── demo_autofix.yaml    ← corrige un script cassé
 │   ├── demo_classement.yaml ← classe un ticket (output_schema) puis route sur l'urgence
+│   ├── tri_demandes.yaml    ← aiguille une demande (route) : code, procédure ou humain
 │   ├── demo_report.yaml     ← analyse un CSV → rapport markdown
 │   ├── demo_code_review.yaml← inspection + validation humaine + correction
 │   └── dev_fix_tests.yaml   ← tests → CSAgent corrige → re-test → validation → commit

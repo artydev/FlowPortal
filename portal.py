@@ -41,6 +41,7 @@ _MCP_TYPES = ("mcp_tools", "mcp_call")
 
 MAX_OUTPUT = 2000          # caractères conservés par étape dans l'historique
 MAX_PATH = 500             # étapes conservées dans le chemin d'un lancement (comme engine.MAX_STEP_RUNS)
+MAX_ROUTES = 50            # choix conservés par étape route dans un lancement (boucles)
 MAX_EDGE_LABEL = 80        # caractères conservés pour le libellé d'une arête du graphe
 MAX_RUNS = 200             # lancements conservés dans runs.jsonl
 
@@ -309,6 +310,10 @@ class RunRecorder:
                     reason = None if ok else explain_failure(out)
                     if reason:
                         st["reason"] = reason
+                    if ok and st["type"] == "route":       # un choix par passage, pour le survol des flèches du graphe
+                        routes = st.setdefault("routes", [])
+                        if len(routes) < MAX_ROUTES:
+                            routes.append({"choix": out, "raison": clip(ev.get("raison", ""), 300)})
                     dur = ev.get("duration")
                     st["duration"] = float(dur) if isinstance(dur, (int, float)) \
                         else round(self._clock() - self._start.get(sid, self._clock()), 1)
@@ -491,7 +496,7 @@ class Portal:
     def graph(self, filename) -> dict:
         """Graphe d'un workflow, pour l'onglet « Graphe » : {"nodes", "edges", "cycles"}, dans l'ordre du YAML.
 
-        nœud   : {id, type, label, icon, shape, max_visits} ; shape = « decision » (validation, next_if), « end »
+        nœud   : {id, type, label, icon, shape, max_visits} ; shape = « decision » (validation, route, next_if), « end »
                  ou « step » ; max_visits = None sans limite
         arête  : {from, to, kind, label} (voir schema.aretes)
         cycles : [[id, …]], les boucles du workflow (voir schema.cycles)
@@ -513,7 +518,7 @@ class Portal:
         for s in steps:
             sid, stype = str(s["id"]), str(s.get("type", "unknown"))
             shape = "end" if stype == "end" else \
-                "decision" if stype == "human_approval" or s.get("next_if") else "step"
+                "decision" if stype in ("human_approval", "route") or s.get("next_if") else "step"
             nodes.setdefault(sid, {"id": sid, "type": stype, "label": str(s.get("description") or sid),
                                    "icon": step_kind(stype)["icon"], "shape": shape,
                                    "max_visits": s.get("max_visits")})
@@ -682,7 +687,7 @@ class Portal:
             if card["error"]:
                 continue
             steps = card["steps"]
-            main = next((s for s in steps if s["type"] == "agent"), None) \
+            main = next((s for s in steps if s["type"] in schema.TYPES_CSAGENT), None) \
                 or next((s for s in steps if s["type"] not in ("log", "end", "transform")), None) \
                 or (steps[0] if steps else None)
             items.append({"id": path.stem, "title": card["friendly_title"], "summary": card["summary"],
@@ -765,7 +770,7 @@ class Portal:
                        "friendly": str(s.get("description") or step_kind(str(s.get("type", ""))) ["kind"]),
                        **step_kind(str(s.get("type", "unknown")))}
                       for i, s in enumerate(steps)],
-            "tags": {"agent": "agent" in types, "human": "human_approval" in types or "user_input" in types,
+            "tags": {"agent": any(t in schema.TYPES_CSAGENT for t in types), "human": "human_approval" in types or "user_input" in types,
                      "mcp": any(t in _MCP_TYPES for t in types)},
             "requirements": reqs, "missing": missing, "ready": not missing,
         })

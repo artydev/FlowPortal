@@ -208,7 +208,7 @@ def _inspect(path: Path) -> dict:
         info.update(name=wf.get("name", path.stem), description=_clip(str(wf.get("description", "")).strip(), 200),
                     steps=len(steps),
                     needs_human=any(s.get("type") in ("human_approval", "user_input") for s in everything),
-                    uses_agent=any(s.get("type") == "agent" for s in everything))
+                    uses_agent=any(s.get("type") in schema.TYPES_CSAGENT for s in everything))
     except Exception as exc:                            # noqa: BLE001
         info["invalid_yaml"] = _clip(exc, 200)
     return info, text

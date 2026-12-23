@@ -810,6 +810,21 @@ function findPathEdges(graph, path, skippedIds) {
   return [...taken.values()];
 }
 
+/**
+ * Raisons données par CSAgent aux choix d'une étape `route`, une ligne par choix (`step.routes`, un élément par
+ * passage). `to` : seulement les choix qui mènent à cette étape, sans la nommer.
+ */
+function describeRouteReasons(step, to) {
+  const routes = (step && step.routes) || [];
+  return routes
+    .map(({ choix, raison }, i) => ({
+      choix,
+      text: `${routes.length > 1 ? `Choix ${i + 1}` : "Raison du choix"}${to == null && routes.length > 1 ? ` (${choix})` : ""} : ${raison || "non précisée"}`,
+    }))
+    .filter(({ choix }) => to == null || choix == to)
+    .map(({ text }) => text);
+}
+
 /** Une phrase par boucle du graphe, avec ses limites. */
 function describeLoops(graph) {
   return graph.cycles.map((ids) => {
@@ -839,6 +854,7 @@ if (typeof module !== "undefined" && module.exports)
     wrapText,
     countVisits,
     findPathEdges,
+    describeRouteReasons,
     describeLoops,
     formatPath,
     capTimelineSteps,

@@ -1,6 +1,6 @@
 # 06 · Étape route : le LLM choisit parmi des branches déclarées
 
-Référence : **P8** du document « FlowPortal : évolutions vers un moteur de graphe d'orchestration LLM » · Phase 2 · composition · statut : à faire
+Référence : **P8** du document « FlowPortal : évolutions vers un moteur de graphe d'orchestration LLM » · Phase 2 · composition · statut : fait
 
 ## Objectif
 
@@ -24,11 +24,11 @@ répondre que par l'un des `choices` déclarés. Toute réponse hors liste mène
 
 | # | Sous-étape | Tests | Statut |
 | --- | --- | --- | --- |
-| 01 | [Le choix du LLM détermine l'étape suivante](01-choix/README.md) | 2 | à faire |
-| 02 | [Réponse hors liste : branche par défaut](02-hors-liste/README.md) | 2 | à faire |
-| 03 | [Question envoyée au LLM](03-consigne/README.md) | 1 | à faire |
-| 04 | [Validation par schema.py](04-schema/README.md) | 4 | à faire |
-| 05 | [Arêtes route dans la vue graphe](05-graphe/README.md) | 1 | à faire |
+| 01 | [Le choix du LLM détermine l'étape suivante](01-choix/README.md) | 2 | fait |
+| 02 | [Réponse hors liste : branche par défaut](02-hors-liste/README.md) | 2 | fait |
+| 03 | [Question envoyée au LLM](03-consigne/README.md) | 1 | fait |
+| 04 | [Validation par schema.py](04-schema/README.md) | 4 | fait |
+| 05 | [Arêtes route dans la vue graphe](05-graphe/README.md) | 1 | fait |
 
 Lancer tous les tests de l'étape :
 
@@ -38,10 +38,12 @@ python evolution-graphe/lancer_tests.py 06-etape-route
 
 ## Exemples
 
-- [`exemples/tri_demandes.yaml`](exemples/tri_demandes.yaml)
+- [`exemples/tri_demandes.yaml`](exemples/tri_demandes.yaml), version complète dans `workflows/tri_demandes.yaml`
 
 ## Définition de « fini »
 
-- [ ] les 5 sous-étapes sont terminées
-- [ ] la suite existante passe toujours (`py -m unittest discover -s tests -p "test_*.py"`)
-- [ ] un exemple de tri de demandes dans `workflows/`
+- [x] les 5 sous-étapes sont terminées
+- [x] la suite existante passe toujours (`py -m unittest discover -s tests -p "test_*.py"`)
+- [x] un exemple de tri de demandes dans `workflows/`
+
+Bilan : [RAPPORT.md](RAPPORT.md).

@@ -79,6 +79,7 @@ function stepResultHtml(step, maxDuration) {
           <div class="step-result-bar"><b style="width:${Math.max(3, ((+step.duration || 0) / maxDuration) * 100)}%"></b></div>
         </span>
       </summary>
+      ${describeRouteReasons(step).map((text) => html`<p class="hint-text step-result-reason">${text}</p>`)}
       ${step.output ? html`<pre>${step.output}</pre>` : html`<pre style="color:var(--mute)">${emptyText}</pre>`}
       ${
         step.children && step.children.length

@@ -16,6 +16,7 @@ STEP_KINDS = {
     "user_input": ("✍️", "Vous pose une question"), "mcp_call": ("🔌", "Utilise un outil"),
     "mcp_tools": ("🔌", "Utilise un outil"), "log": ("📄", "Note un message"), "end": ("✅", "Fin"),
     "transform": ("🔄", "Met en forme"), "workflow": ("🧩", "Lance un autre workflow"),
+    "route": ("🔀", "Choisit la suite (IA)"),
 }
 
 
@@ -36,7 +37,8 @@ def friendly_title(name: str) -> str:
 
 
 _PARAMS = {"path": "le fichier", "prompt": "la consigne", "url": "l'adresse", "content": "le contenu",
-           "command": "la commande", "message": "le message", "code": "le code", "tool": "l'outil", "server": "le serveur"}
+           "command": "la commande", "message": "le message", "code": "le code", "tool": "l'outil", "server": "le serveur",
+           "question": "la question", "choices": "la liste des choix"}
 
 # (motif du message technique, phrase ; {param} est remplacé) — la phrase est préfixée par « titre : ».
 # Une phrase vide signifie « ne pas montrer » (avertissement sans intérêt pour un non-technicien).
@@ -50,6 +52,10 @@ _RULES = [
     (r"« type » manquant|type « .* inconnu", "cette étape utilise une action qui n'existe pas."),
     (r"clé « .* inconnue", "un réglage de cette étape n'est pas reconnu, il sera ignoré."),
     (r"ne désigne aucune étape", "cette étape renvoie vers une étape qui n'existe pas."),
+    (r"« default » absent", "dites quelle étape suivre quand l'IA ne sait pas choisir ; sinon ce sera la première de la liste."),
+    (r"sans effet sur une étape route", "un réglage de cette étape ne sert à rien : c'est l'IA qui choisit la suite."),
+    (r"« choices »", "la liste des choix proposés à l'IA est à compléter ou à corriger."),
+    (r"« question » doit", "écrivez la question à poser à l'IA."),
     (r"output_schema", "le format de réponse attendu de l'IA est mal décrit dans cette étape."),
     (r"cycle sans limite", "cette étape peut se répéter un très grand nombre de fois : fixez un nombre maximal de répétitions."),
     (r"max_visits", "le nombre maximal de répétitions de cette étape est mal réglé."),

@@ -39,4 +39,5 @@ from . import (   # noqa: E402, F401
     user_input_node,
     mcp_node,
     workflow_node,
+    route_node,
 )

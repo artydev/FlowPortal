@@ -1,6 +1,6 @@
 # 06.04 · Validation par schema.py
 
-Étape : [06 · Étape route : le LLM choisit parmi des branches déclarées](../README.md) · statut : à faire
+Étape : [06 · Étape route : le LLM choisit parmi des branches déclarées](../README.md) · statut : fait
 
 ## Objectif
 
@@ -31,5 +31,17 @@ python evolution-graphe/lancer_tests.py 06-etape-route/04-schema
 
 ## Fini quand
 
-- [ ] tests verts
-- [ ] documentation régénérée
+- [x] tests verts
+- [x] documentation régénérée
+
+## Réalisation (2026-12-22)
+
+- Erreurs : `question` vide, `choices` vide ou qui n'est pas un dictionnaire, choix ou `default` qui ne désigne aucune
+  étape (avec suggestion), nom de choix que YAML ne lit pas comme un texte (`yes`, `no`), description qui n'est pas un texte.
+- Avertissements : `default` absent (le premier choix sert de défaut), choix sans description, `next`, `next_if`,
+  `on_approve` ou `on_reject` sur une route, où ils sont sans effet.
+- Phrases en langage courant dans `friendly.py`. `csflow.schema.json` régénéré, `REFERENCE.md` complété à la main,
+  README et guide LLM (section 5.15) à jour.
+- `workflows/tri_demandes.yaml` ajouté. L'exemple de ce dossier était refusé par `--check` (`user_input` attend `prompt`
+  et non `message`) : corrigé.
+- 6 tests ajoutés (classes `ControleTests` et `ExempleTests`).

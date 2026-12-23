@@ -1117,6 +1117,10 @@ fieldset {
   color: var(--mute);
   margin-bottom: 3px;
 }
+.step-result-reason {
+  margin: 0;
+  padding: 0 14px 10px;
+}
 .step-result pre {
   margin: 0;
   padding: 12px 14px;
@@ -1338,6 +1342,12 @@ fieldset {
 }
 .graph-edge-arrow {
   fill: var(--mute);
+}
+/* bande invisible qui élargit la zone de survol d'une flèche (raison d'un choix) */
+.graph-edge-hover {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16;
 }
 .graph-edge rect {
   fill: var(--bg);

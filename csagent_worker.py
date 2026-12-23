@@ -149,6 +149,54 @@ def _kill_tree(pid: int, force: bool) -> None:
         pass
 
 
+# ── commun au worker et aux agents dédiés (agents_dedies.py) ─────────────────
+def agent_args(command: list, port: int, key: str, memory: str) -> list:
+    """Ligne de commande d'un CSAgent en mode API, avec sa propre mémoire."""
+    args = [*command, "--api", "--yes", "--port", str(port), "--api-key", key]
+    model = os.environ.get("CSAGENT_MODEL", "").strip()
+    if model:
+        args += ["--model", model]
+    return args + ["--no-route", "--mem", memory, "--no-distill"]
+
+
+def launch(args: list, cwd: Path, log_path: Path) -> subprocess.Popen:
+    """Lance CSAgent sans fenêtre, sa sortie dans `log_path`. Lève OSError si le programme ne peut pas être lancé."""
+    kwargs = {"creationflags": 0x08000000 | 0x00000200} if _IS_WINDOWS else {"start_new_session": True}
+    with open(log_path, "wb") as log:
+        return subprocess.Popen(args, cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **kwargs)
+
+
+def start_timeout() -> float:
+    """Secondes accordées au démarrage de CSAgent."""
+    return float(os.environ.get("CSFLOW_AGENT_START_TIMEOUT") or START_TIMEOUT)
+
+
+def log_tail(log_path: Path, lines: int = 6) -> str:
+    """Fin du journal, à ajouter à un message d'erreur ('' s'il est vide ou absent)."""
+    try:
+        text = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    text = [t for t in text if t.strip()][-lines:]
+    return (f"\nDernières lignes de {log_path.name} :\n" + "\n".join(text)) if text else ""
+
+
+def stop_process(proc: subprocess.Popen, grace: float) -> bool:
+    """Arrête `proc` et ses processus enfants : poliment pendant `grace` secondes (0 : tout de suite de force).
+    Rend False s'il tourne encore."""
+    if proc.poll() is not None:
+        return True
+    for force, wait in ((False, grace), (True, 2)):
+        if wait:
+            _kill_tree(proc.pid, force)
+            try:
+                proc.wait(wait)
+                return True
+            except subprocess.TimeoutExpired:
+                pass
+    return False
+
+
 class AgentWorker:
     """Le worker CSAgent géré par FlowPortal. Un seul par processus."""
 
@@ -190,26 +238,13 @@ class AgentWorker:
             port, self.key = free_port(), secrets.token_hex(24)
             self.url = f"http://localhost:{port}"
             agent_node.configure(self.url, self.key)
-            args = list(command) + ["--api", "--yes", "--port", str(port), "--api-key", self.key]
-            model = os.environ.get("CSAGENT_MODEL", "").strip()
-            if model:
-                args += ["--model", model]
             self.memory = new_session_memory()
             prune_old_memories(self.app_dir, current=self.memory)
-            args += ["--no-route", "--mem", self.memory, "--no-distill"]
             try:
-                log = open(self.log_path, "wb")
-                kwargs = {"creationflags": 0x08000000 | 0x00000200} if _IS_WINDOWS else {"start_new_session": True}
-                self._proc = subprocess.Popen(args, cwd=str(self.app_dir), stdin=subprocess.DEVNULL,
-                                              stdout=log, stderr=subprocess.STDOUT, **kwargs)
+                self._proc = launch(agent_args(command, port, self.key, self.memory), self.app_dir, self.log_path)
             except OSError as exc:
                 self._set("failed", f"CSAgent n'a pas pu être lancé : {exc}")
                 return self.state
-            finally:
-                try:
-                    log.close()
-                except Exception:
-                    pass
             self.managed = True
             self.pid_path.write_text(json.dumps({"pid": self._proc.pid, "port": port}), encoding="utf-8")
             if not self._registered:
@@ -221,26 +256,18 @@ class AgentWorker:
             return self.state
 
     def _watch_start(self, proc: subprocess.Popen, port: int) -> None:
-        timeout = float(os.environ.get("CSFLOW_AGENT_START_TIMEOUT") or START_TIMEOUT)
+        timeout = start_timeout()
         deadline = time.time() + timeout
         while time.time() < deadline:
             if proc.poll() is not None:
-                self._set("failed", f"CSAgent s'est arrêté au démarrage (code {proc.returncode}).{self._log_tail()}")
+                self._set("failed", f"CSAgent s'est arrêté au démarrage (code {proc.returncode}).{log_tail(self.log_path)}")
                 return
             if port_open(f"http://localhost:{port}", 0.3):
                 self._set("ready", "CSAgent actif.")
                 return
             time.sleep(0.2)
         self.stop()
-        self._set("failed", f"CSAgent ne répond pas après {int(timeout)} s.{self._log_tail()}")
-
-    def _log_tail(self, lines: int = 6) -> str:
-        try:
-            text = self.log_path.read_text(encoding="utf-8", errors="replace").strip().splitlines()
-        except OSError:
-            return ""
-        text = [t for t in text if t.strip()][-lines:]
-        return ("\nDernières lignes de csagent.log :\n" + "\n".join(text)) if text else ""
+        self._set("failed", f"CSAgent ne répond pas après {int(timeout)} s.{log_tail(self.log_path)}")
 
     def _set(self, state: str, message: str) -> None:
         self.state, self.message = state, message
@@ -265,7 +292,7 @@ class AgentWorker:
     def status(self) -> dict:
         """État pour l'interface. Détecte un worker mort après coup."""
         if self.managed and self.state == "ready" and self._proc is not None and self._proc.poll() is not None:
-            self._set("failed", f"CSAgent s'est arrêté (code {self._proc.returncode}).{self._log_tail()}")
+            self._set("failed", f"CSAgent s'est arrêté (code {self._proc.returncode}).{log_tail(self.log_path)}")
         url = agent_node.current_url()
         return {"state": self.state, "message": self.message, "url": url, "managed": self.managed,
                 "reachable": port_open(url, 1.5)}
@@ -277,16 +304,7 @@ class AgentWorker:
         if proc is None or self._stopping:
             return
         self._stopping = True
-        if proc.poll() is None:
-            _kill_tree(proc.pid, force=False)
-            try:
-                proc.wait(STOP_GRACE)
-            except subprocess.TimeoutExpired:
-                _kill_tree(proc.pid, force=True)
-                try:
-                    proc.wait(2)
-                except subprocess.TimeoutExpired:
-                    pass
+        stop_process(proc, STOP_GRACE)
         try:
             self.pid_path.unlink()
         except OSError:
@@ -319,10 +337,11 @@ class AgentWorker:
                 pass
 
 
-def install_signal_handlers(worker: AgentWorker) -> None:
-    """Ctrl-C, fermeture de la console, arrêt système : le worker s'arrête avec FlowPortal."""
+def install_signal_handlers(*stops) -> None:
+    """Ctrl-C, fermeture de la console, arrêt système : appelle chaque fonction de `stops`, dans l'ordre, puis quitte."""
     def _bye(signum, frame):
-        worker.stop()
+        for stop in stops:
+            stop()
         raise SystemExit(0)
     for name in ("SIGTERM", "SIGBREAK", "SIGHUP"):
         sig = getattr(signal, name, None)

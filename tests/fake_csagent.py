@@ -1,6 +1,7 @@
 """Faux CSAgent pour les tests : `fake_csagent.py --api --yes --port N --api-key K …` (même ligne de commande que le vrai).
 
-Variables : FAKE_LOG (fichier où écrire la ligne de commande reçue), FAKE_MODE = crash | hang | slow | silent | normal."""
+Variables : FAKE_LOG (fichier où écrire la ligne de commande reçue), FAKE_MODE = crash | hang | slow | silent | normal,
+FAKE_MEM=1 (crée le dossier de mémoire `--mem`, comme le vrai)."""
 import argparse
 import json
 import os
@@ -25,6 +26,10 @@ args = ap.parse_args()
 if os.environ.get("FAKE_LOG"):
     with open(os.environ["FAKE_LOG"], "w", encoding="utf-8") as f:
         json.dump({"argv": sys.argv[1:], "cwd": os.getcwd(), "pid": os.getpid()}, f)
+if os.environ.get("FAKE_MEM") and args.mem:
+    os.makedirs(args.mem, exist_ok=True)
+    with open(os.path.join(args.mem, "conversation.json"), "w", encoding="utf-8") as f:
+        f.write("[]")
 mode = os.environ.get("FAKE_MODE", "normal")
 if mode == "crash":
     print("ALBERT_API_KEY manquante", flush=True)

@@ -31,6 +31,8 @@ except ImportError:
 
 from nodes import REGISTRY
 from nodes.route_node import branche_par_defaut
+import console
+from console import ecrire as print      # des branches parallel écrivent dans le même terminal
 import schema
 import etat
 import jsonlogic
@@ -253,18 +255,21 @@ class WorkflowEngine:
         """Fichiers ouverts, du workflow principal à celui-ci (appels circulaires et profondeur)."""
         return (*(self._parent.pile if self._parent else ()), self.path.resolve())
 
-    def sous_moteur(self, chemin, inputs: dict, step_id: str) -> "WorkflowEngine":
-        """Moteur d'un sous-workflow appelé par l'étape `step_id` : il partage les rappels de ce moteur."""
+    def sous_moteur(self, chemin, inputs: dict, step_id: str, cancel=None, emettre=None) -> "WorkflowEngine":
+        """Moteur d'un sous-workflow appelé par l'étape `step_id` : il partage les rappels de ce moteur.
+
+        cancel  : demande d'arrêt à suivre (défaut : celle de ce moteur)
+        emettre : reçoit ses événements à la place de l'interface ; une branche parallel les confie au fil du moteur"""
         chemin = Path(chemin)
         roots = self._sandbox_roots or (self._sandbox_for(chemin) if self._sandbox_for else None)
-        enfant = WorkflowEngine(str(chemin), event_callback=self._relais(step_id, chemin.name),
+        enfant = WorkflowEngine(str(chemin), event_callback=self._relais(step_id, chemin.name, emettre or self._emit),
                                 approval_wait=self._approval_wait, input_wait=self._input_wait, inputs=inputs,
-                                cancel=self._cancel, sandbox_roots=roots, sandbox_for=self._sandbox_for,
+                                cancel=cancel or self._cancel, sandbox_roots=roots, sandbox_for=self._sandbox_for,
                                 _parent=self)
         enfant._prefixe = f"{self._prefixe}{step_id}/"
         return enfant
 
-    def _relais(self, step_id: str, fichier: str):
+    def _relais(self, step_id: str, fichier: str, emettre):
         """Rappel d'événements d'un sous-workflow : les transmet au parent en les situant sous l'étape `step_id`.
 
         - step_id devient « appel/salut » et `parent` donne l'étape qui a appelé (« appel ») ;
@@ -282,10 +287,19 @@ class WorkflowEngine:
             else:
                 parent = f"{step_id}/{ev['parent']}" if ev.get("parent") else step_id
                 ev = {**ev, "step_id": f"{step_id}/{ev.get('step_id')}", "parent": parent}
-            self._emit(ev)
+            emettre(ev)
         return relayer
 
+    def refus_branche(self, branche: dict) -> str | None:
+        """Raison de ne pas exécuter une branche parallel, sinon None. --check le dit avant ; ici, le sous-workflow a pu
+        changer depuis, ou le lancement vient du terminal."""
+        return schema.refus_branche(branche, self.path.parent)
+
     # ── event helper ──────────────────────────────────────────────────────────
+    def emettre(self, event: dict):
+        """Transmet un événement déjà situé, venu du sous-workflow d'une branche parallel."""
+        self._emit(event)
+
     def _emit(self, event: dict):
         if self._cb:
             self._cb(event)
@@ -567,12 +581,13 @@ class WorkflowEngine:
                 where = f"ligne {first[0]} : " if first[0] else ""
                 return self._result("error", f"Workflow non exécuté : {where}{first[1]}")
 
-        print(c(BOLD, "\n╔══════════════════════════════════════════════════════════╗"))
-        print(c(BOLD, f"║  🔧  {name:<54}║"))
-        if desc:
-            line = desc.strip().splitlines()[0][:54]
-            print(c(BOLD, f"║  {c(DIM, line):<62}║"))
-        print(c(BOLD, "╚══════════════════════════════════════════════════════════╝\n"))
+        if not console.en_branche():               # dans une branche, chaque ligne dit déjà laquelle
+            print(c(BOLD, "\n╔══════════════════════════════════════════════════════════╗"))
+            print(c(BOLD, f"║  🔧  {name:<54}║"))
+            if desc:
+                line = desc.strip().splitlines()[0][:54]
+                print(c(BOLD, f"║  {c(DIM, line):<62}║"))
+            print(c(BOLD, "╚══════════════════════════════════════════════════════════╝\n"))
 
         step_num = 0
         total    = len(steps)

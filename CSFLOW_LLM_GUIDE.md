@@ -440,7 +440,8 @@ Sorties : `{{id.<branche>.output}}` et tous les champs du type de la branche (`{
     type: log
     message: "{{collecte.meteo.output}} / {{collecte.ventes.stdout}}"
 ```
-- Interdits dans une branche : `human_approval`, `user_input`, `agent`, `route`, `parallel`, `workflow`, `end`.
+- Interdits dans une branche : `human_approval`, `user_input`, `agent`, `route`, `parallel`, `end`.
+- Pour enchaîner plusieurs étapes dans une branche, appelle un sous-workflow (`type: workflow`, 5.14) ; il ne doit contenir, à aucun niveau, d'étape `human_approval`, `user_input`, `agent` ou `route`.
 - `skip_if`, `next`, `set`, `continue_on_error`… se mettent sur l'étape `parallel`, jamais dans une branche.
 - Une branche ne voit pas le résultat des autres : ce qui en dépend va dans une étape suivante. Deux branches n'écrivent jamais le même fichier.
 - Si une branche échoue, les autres vont au bout, puis l'étape est en erreur. Avec `continue_on_error: true`, teste `{{collecte.meteo.status}}`.
@@ -589,7 +590,7 @@ Depuis le dossier de l'application (`workflow\`) :
 | `python engine.py workflows\mon.yaml` | exécute en terminal |
 | `python app.py` ou `FlowPortal.exe` | lance l'interface |
 
-Ce que la validation détecte : YAML invalide, `steps` vide/absent, étape non-dictionnaire, `id` manquant (avertissement) ou en double (erreur), `type` manquant/inconnu (erreur + suggestion), clé inconnue (avertissement + suggestion), paramètre **obligatoire** manquant (erreur), `next`/`on_approve`/`on_reject`/`on_max_visits` visant une étape inexistante (erreur + suggestion), `max_visits` qui n'est pas un entier ≥ 1 (erreur), étape `agent` ou `route` dans une boucle sans limite (avertissement), `output_schema` mal écrit (erreur), `route` sans choix ou dont un choix ou `default` ne désigne aucune étape (erreur), `route` sans `default` (avertissement), `parallel` sans branche, ou branche de type interdit ou mal écrite (erreur), sous-workflow absent, circulaire, trop profond ou en erreur (erreur), entrée inconnue d'un sous-workflow (avertissement), variable d'état mal déclarée ou `set` vers une variable non déclarée (erreur), lecture d'une variable d'état non déclarée (avertissement), branche `human_approval` sans cible (avertissement), variable `{{x}}` ne correspondant à aucune étape ni entrée (avertissement).
+Ce que la validation détecte : YAML invalide, `steps` vide/absent, étape non-dictionnaire, `id` manquant (avertissement) ou en double (erreur), `type` manquant/inconnu (erreur + suggestion), clé inconnue (avertissement + suggestion), paramètre **obligatoire** manquant (erreur), `next`/`on_approve`/`on_reject`/`on_max_visits` visant une étape inexistante (erreur + suggestion), `max_visits` qui n'est pas un entier ≥ 1 (erreur), étape `agent` ou `route` dans une boucle sans limite (avertissement), `output_schema` mal écrit (erreur), `route` sans choix ou dont un choix ou `default` ne désigne aucune étape (erreur), `route` sans `default` (avertissement), `parallel` sans branche, ou branche de type interdit (dans son sous-workflow aussi) ou mal écrite (erreur), sous-workflow absent, circulaire, trop profond ou en erreur (erreur), entrée inconnue d'un sous-workflow (avertissement), variable d'état mal déclarée ou `set` vers une variable non déclarée (erreur), lecture d'une variable d'état non déclarée (avertissement), branche `human_approval` sans cible (avertissement), variable `{{x}}` ne correspondant à aucune étape ni entrée (avertissement).
 
 **Ce qu'elle ne détecte pas** : une étape référencée **avant** d'exister dans l'ordre d'exécution, un `skip_if` mal formé, un chemin faux, un prompt trop long, des accolades littérales. Ces points relèvent de ta relecture.
 
@@ -626,8 +627,8 @@ Dans VS Code, ajoute en première ligne : `# yaml-language-server: $schema=../cs
 | `demo_autofix.yaml` | boucle bornée : script cassé → `python` (échec attendu, `continue_on_error`) → `agent` (corrige, `max_visits: 3`) → retour à `python`, ou abandon |
 | `demo_classement.yaml` | `agent` avec `output_schema` → `next_if` sur `analyse.data.urgence` |
 | `tri_demandes.yaml` | `route` : CSAgent aiguille une demande vers le code, une procédure ou un humain |
-| `weather-2.yaml` | `parallel` : dix villes interrogées en même temps (`max_workers: 5`), puis dix fichiers écrits |
-| `weather-ville.yaml` | une seule ville ; à appeler comme sous-workflow (`workflow` + `inputs`) |
+| `weather-2.yaml` | `parallel` : dix branches qui appellent `weather-ville.yaml` en même temps (`max_workers: 5`) avec des `inputs` différents |
+| `weather-ville.yaml` | sous-workflow d'une ville : requête puis fichier écrit |
 | `demo_code_review.yaml` | revue de code par l'agent |
 | `dev_fix_tests.yaml` | boucle développeur : tests → correction par CSAgent → retest → diff → validation → commit ou rollback |
 | `copil_projet.yaml` | COPIL : indicateurs calculés en Python, risques/actions/rapport par CSAgent, note d'escalade conditionnelle (`skip_if` sur le statut), validation avant diffusion |

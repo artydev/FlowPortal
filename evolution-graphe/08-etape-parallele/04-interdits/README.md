@@ -41,3 +41,9 @@ python evolution-graphe/lancer_tests.py 08-etape-parallele/04-interdits
 - Avertissement quand une branche lit le résultat d'une autre.
 - Étiquettes et prérequis des cartes, bac à sable, liste des fichiers écrits et règles de reprise tiennent compte des branches.
 - Documentation, `csflow.schema.json` et messages de `friendly.py` à jour. Tests : classe `ControleTests`.
+
+## Complément : sous-workflows dans les branches (2026-12-23)
+
+- `workflow` n'est plus interdit, à la demande d'Artydev. Le sous-workflow ne doit contenir, à aucun niveau, d'étape
+  `human_approval`, `user_input`, `agent` ou `route` (`schema.refus_branche`). Contrôlé par `--check`, puis de nouveau à l'exécution.
+- Voir « Sous-workflows dans les branches » dans le [rapport](../RAPPORT.md).

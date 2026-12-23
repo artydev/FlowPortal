@@ -225,14 +225,16 @@ function renderSubSteps(list, subSteps) {
   if (!list) return;
   const { stepStates } = appState.liveRun;
   list.hidden = !subSteps.length;
-  list.innerHTML = html`${subSteps.map(
-    (step) => html`
-      <li class="${stepStates[step.id] || ""}" style="margin-left:${(step.depth - 1) * 18}px">
-        <span class="step-icon">${LIVE_STEP_ICONS[stepStates[step.id]] || "·"}</span>
-        <span>${step.label}<small>${step.id} · ${STEP_TYPE_LABELS[step.type] || step.type}</small></span>
-      </li>
-    `,
-  )}`;
+  const row = (step) => html`
+    <li class="${stepStates[step.id] || ""}" style="margin-left:${(step.depth - 1) * 18}px">
+      <span class="step-icon">${LIVE_STEP_ICONS[stepStates[step.id]] || "·"}</span>
+      <span>${step.label}<small>${step.id} · ${STEP_TYPE_LABELS[step.type] || step.type}</small></span>
+    </li>
+  `;
+  // côte à côte : une branche et les étapes de son sous-workflow restent dans la même colonne
+  list.innerHTML = list.classList.contains("is-parallel")
+    ? html`${groupByBranch(subSteps).map((steps) => html`<li class="step-branch"><ol>${steps.map(row)}</ol></li>`)}`
+    : html`${subSteps.map(row)}`;
 }
 /**
  * Reflète `appState.liveRun` dans le panneau ouvert : pictogrammes des étapes, boutons

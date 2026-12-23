@@ -7,6 +7,7 @@ Step YAML:
       branches:
         paris: {type: http_get, url: "https://…"}
         disque: {type: shell, cmd: "df -h"}
+        lyon: {type: workflow, path: ville.yaml, inputs: {ville: lyon}}
     - id: suite
       type: log
       message: "{{collecte.paris.output}} / {{collecte.disque.returncode}}"
@@ -19,12 +20,14 @@ import queue
 import threading
 import time
 
+import console
+
 from . import register
 
 MAX_SIMULTANEES = 4     # branches en même temps quand `max_workers` est absent
-# Interdits dans une branche : ce qui attend un humain ou CSAgent (un seul échange à la fois), ce qui contient d'autres
-# étapes, et la fin du workflow.
-TYPES_INTERDITS = ("human_approval", "user_input", "agent", "route", "parallel", "workflow", "end")
+# Un seul échange à la fois avec l'humain ou CSAgent : interdits dans une branche, et dans le sous-workflow qu'elle appelle.
+TYPES_EXCLUSIFS = ("human_approval", "user_input", "agent", "route")
+TYPES_INTERDITS = (*TYPES_EXCLUSIFS, "parallel", "end")
 NOMS_RESERVES = ("output", "status", "returncode", "visits")      # champs de l'étape elle-même
 
 
@@ -49,6 +52,9 @@ class _Arret:
 
 def _executer(moteur, branche: dict, params: dict) -> dict:
     try:
+        refus = moteur.refus_branche(branche)
+        if refus:
+            return {"output": refus, "status": "error"}
         return moteur.executer(branche, params)
     except Exception as exc:                      # url invalide, délai dépassé… : les autres branches continuent
         return {"output": f"{type(exc).__name__} : {exc}", "status": "error"}
@@ -81,7 +87,8 @@ def parallel(params: dict) -> dict:
     moteur.annoncer_branches(sid, etapes_des_branches({"type": "parallel", "branches": branches}))
     a_faire, nouvelles = queue.SimpleQueue(), queue.SimpleQueue()
     for nom, branche in branches.items():
-        prets = {**moteur.parametres(branche, f"{sid}/{nom}"), "_cancel": arret}
+        prets = {**moteur.parametres(branche, f"{sid}/{nom}"), "_cancel": arret,
+                 "_emettre": lambda ev: nouvelles.put(("evenement", None, ev, 0))}      # sous-workflow
         prets.pop("_callback", None)              # il appellerait l'interface depuis le fil de la branche
         a_faire.put((nom, branche, prets))
 
@@ -94,6 +101,7 @@ def parallel(params: dict) -> dict:
                 except queue.Empty:
                     return
                 nouvelles.put(("debut", nom, None, 0))
+                console.fil.branche = prets["_step_id"]
                 t0 = time.time()
                 resultat = _executer(moteur, branche, prets)
                 nouvelles.put(("fin", nom, resultat, round(time.time() - t0, 1)))
@@ -114,6 +122,8 @@ def parallel(params: dict) -> dict:
                 continue
             if quoi == "fil termine":
                 actifs -= 1
+            elif quoi == "evenement":
+                moteur.emettre(resultat)
             elif quoi == "debut":
                 moteur.annoncer_debut(f"{sid}/{nom}", branches[nom]["type"], parent=sid)
             else:

@@ -1,21 +1,23 @@
 # Rapport · Étape 08 · Étape parallel
 
-Date : 2026-12-23 · Statut : **fait** · Branche : `claude/project-thread-3azaum` (vers `evolution-graphe`)
+Date : 2026-12-23 · Statut : **fait** · Vers `evolution-graphe`, en deux temps : l'étape `parallel`, puis les sous-workflows dans
+ses branches
 
 ## En bref
 
-Des appels indépendants s'exécutent en même temps, au lieu de s'attendre :
+Des tâches indépendantes s'exécutent en même temps, au lieu de s'attendre. Chaque branche est une étape simple **ou un
+sous-workflow** :
 
 ```yaml
 - id: meteo
   type: parallel
   max_workers: 5                  # facultatif ; défaut : toutes les branches, 4 au plus
   branches:
-    paris: {type: http_get, url: "https://…"}
-    lyon: {type: http_get, url: "https://…"}
+    paris: {type: workflow, path: weather-ville.yaml, inputs: {ville: paris, latitude: "48.8566", longitude: "2.3522"}}
+    disque: {type: shell, cmd: "df -h"}
 - id: suite
   type: log
-  message: "{{meteo.paris.output}} / {{meteo.lyon.status_code}}"
+  message: "{{meteo.paris.output}} / {{meteo.disque.returncode}}"
 ```
 
 | Sous-étape | Résultat | Tests |
@@ -27,39 +29,55 @@ Des appels indépendants s'exécutent en même temps, au lieu de s'attendre :
 | 08.05 Arrêt | **Arrêter** tue les scripts et commandes en cours | 1/1 |
 | 08.06 Événements | branches affichées côte à côte dans le portail | 1/1 |
 | 08.07 `max_workers` | nombre de branches en même temps | 1/1 |
+| Ajout : sous-workflows | une branche peut appeler un autre workflow | 10 tests dans `tests/test_parallele.py` |
+
+## Sous-workflows dans les branches
+
+La feuille de route les interdisait. Ils ont été ajoutés à la demande d'Artydev.
+
+- **Usage** : enchaîner plusieurs étapes dans une branche, et réutiliser un même fichier avec des `inputs` différents.
+- **Résultats** : `{{meteo.paris.output}}` est le message de l'étape `end` du sous-workflow ;
+  `{{meteo.paris.steps.recuperer.status_code}}` lit une de ses étapes.
+- **Condition** : le sous-workflow ne contient, à aucun niveau, d'étape `human_approval`, `user_input`, `agent` ou `route`, car
+  l'humain et CSAgent ne traitent qu'une demande à la fois. `--check` le contrôle, et le moteur le revérifie avant de lancer la branche.
+- **Portail** : les étapes de chaque sous-workflow sont dans la colonne de leur branche.
+- **Terminal** : chaque ligne est précédée de sa branche, par exemple `[meteo/paris]` (nouveau module `console.py`).
 
 ## `weather-2.yaml` en parallèle
 
-Les dix villes sont interrogées 5 à la fois, puis leurs dix fichiers JSON sont écrits. Avec un faux service météo qui répond en
-1 s, le workflow entier prend **2,1 s, contre 10,1 s** une ville après l'autre. Un test vérifie qu'il produit exactement les mêmes
-fichiers que `weather.yaml`.
+Il appelle `weather-ville.yaml` pour dix villes, 5 à la fois. Chaque sous-workflow interroge le service météo puis écrit le fichier
+JSON de sa ville. Avec un faux service météo qui répond en 1 s :
 
-Il n'appelle plus `weather-ville.yaml` : un sous-workflow est interdit dans une branche. Ce fichier reste, et se lance seul ou
-comme sous-workflow. Les dix fichiers JSON réapparaissent dans l'onglet **Fichiers**.
+| Version | Durée |
+| --- | --- |
+| une ville après l'autre (branches HTTP, `max_workers: 1`) | 10,1 s |
+| sous-workflows en parallèle, 5 à la fois | **2,2 s** |
+
+Un test vérifie qu'il produit exactement les mêmes fichiers que `weather.yaml`.
 
 ## Choix à connaître
 
-- **Une branche est une seule étape.** Interdits : `human_approval`, `user_input`, `agent`, `route`, `parallel`, `workflow`, `end`.
+- **Interdits dans une branche** : `human_approval`, `user_input`, `agent`, `route`, `parallel`, `end`.
 - **`skip_if`, `next`, `set`, `continue_on_error`** s'écrivent sur l'étape `parallel`. Dans une branche, c'est une erreur.
-- **Arrêter** attend la fin d'une requête HTTP ou d'un appel MCP déjà parti, comme pour une étape simple.
-- **Reprendre** refait toute l'étape interrompue, branches réussies comprises. Un accord est demandé si l'une a un effet de bord.
+- **Arrêter** interrompt toutes les branches, sous-workflows compris, mais attend la fin d'une requête HTTP ou d'un appel MCP déjà
+  parti, comme pour une étape simple.
+- **Reprendre** refait toute l'étape interrompue, branches réussies comprises. Un accord est demandé si l'une a un effet de bord :
+  c'est le cas de `weather-2.yaml`, car `weather-ville.yaml` écrit un fichier.
 - **Graphe** : l'étape y est un seul nœud ; ses branches sont dans l'onglet Étapes.
+- **Onglet Fichiers** : il ne liste pas les dix fichiers JSON, car leur nom dépend d'une variable (limite connue de l'étape 04).
 
 ## Vérifications
 
 | Contrôle | Avant | Après |
 | --- | --- | --- |
 | `python evolution-graphe/lancer_tests.py 08-etape-parallele` | 0/10 | **10/10** |
-| Suite du dépôt (`tests/test_*.py`) | 635 | **661** (26 ajoutés, 1 ignoré hors Windows) |
+| Suite du dépôt (`tests/test_*.py`) | 635 | **671**, aucun échec (36 ajoutés, dont 10 pour les sous-workflows ; 1 ignoré hors Windows) |
 | Tests JavaScript (`node --test tests/js/*.test.js`) | 40/40 | **41/41** |
 | `python engine.py --check` sur les 38 workflows | aucune erreur | aucune erreur |
 | Étapes 00 à 07 de `lancer_tests.py` | vertes | vertes |
 
-Au premier passage de la suite complète, un test de l'étape 07 a échoué : il demande de classer tout nouveau type d'étape pour la reprise.
-`parallel` y a été ajouté, puis la suite complète a été relancée : 661 tests, aucun échec.
-
-Vérifié aussi dans Chromium, portail lancé depuis les sources : `weather-2` (faux service météo), son résultat, et un arrêt pendant
-trois branches. Aucune erreur JavaScript, aucun script resté actif.
+Vérifié aussi dans Chromium, portail lancé depuis les sources : `weather-2` (faux service météo), et un arrêt pendant deux
+sous-workflows en parallèle. Aucune erreur JavaScript, aucun script resté actif.
 
 ## À essayer
 

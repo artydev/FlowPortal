@@ -4,6 +4,8 @@ Lancement (depuis la racine) :
     py -m unittest discover -s tests -p "test_parallele.py" -v
 """
 
+import contextlib
+import io
 import sys
 import tempfile
 import threading
@@ -203,7 +205,7 @@ class ControleTests(Base):
         return niveau, message
 
     def test_types_interdits(self):
-        for t in ("human_approval", "user_input", "agent", "route", "parallel", "workflow", "end"):
+        for t in ("human_approval", "user_input", "agent", "route", "parallel", "end"):
             with self.subTest(t):
                 niveau, message = self.une({"a": f"type: {t}"})
                 self.assertEqual(niveau, "error")
@@ -312,6 +314,138 @@ class EvenementsTests(Base):
         (probleme,) = portail.sandbox_issues(texte)
         self.assertEqual(probleme["line"], 7)
         self.assertIn("« p/f »", probleme["message"])
+
+
+class SousWorkflowTests(Base):
+    """Branches de type workflow."""
+
+    VILLE = """name: v
+inputs: {ville: x}
+steps:
+  - {id: lire, type: transform, expression: "'{{ville}}'.upper()"}
+  - {id: ecrire, type: log, message: "[{{lire.output}}]"}
+  - {id: fin, type: end, message: "{{lire.output}}!"}
+"""
+
+    def ecrire(self, **fichiers):
+        for nom, texte in fichiers.items():
+            (self.dossier / f"{nom}.yaml").write_text(texte, encoding="utf-8")
+
+    @staticmethod
+    def appels(*noms, fichier="v.yaml"):
+        return {n: f"type: workflow, path: {fichier}, inputs: {{ville: {n}}}" for n in noms}
+
+    def test_sorties(self):
+        self.ecrire(v=self.VILLE)
+        moteur, _, r = self.lancer(etape(self.appels("lyon", "lille"), suite="  - {id: f, type: end, message: \"{{p.lyon.output}} {{p.lille.steps.lire.output}}\"}\n"))
+        self.assertEqual((r["status"], r["message"]), ("done", "LYON! LILLE"))
+
+    def test_evenements_et_historique(self):
+        self.ecrire(v=self.VILLE)
+        texte = etape(self.appels("a", "b", "c", "d"))
+        _, ev, _ = self.lancer(texte)
+        self.assertEqual({e["_fil"] for e in ev}, {threading.current_thread()})
+        self.assertEqual({e["parent"] for e in ev if e.get("step_id") == "p/a/lire"}, {"p/a"})
+        self.assertEqual([e["type"] for e in ev].count("workflow_done"), 1)
+        rec = Portal(self.dossier, self.dossier / "runs.jsonl", base_dir=self.dossier).recorder("w.yaml")
+        for e in ev:
+            rec.on_event(e)
+        rec = rec.finish()
+        self.assertEqual((rec["status"], rec["path"]), ("ok", ["p"]))
+        self.assertEqual([[(s["id"], s["status"]) for s in b["children"]] for b in rec["steps"][0]["children"]][1],
+                         [("p/b/lire", "ok"), ("p/b/ecrire", "ok"), ("p/b/fin", "ok")])
+
+    def test_fichiers_ecrits(self):
+        chemin = (self.dossier / "x.txt").as_posix()
+        self.ecrire(v=f"name: v\nsteps:\n  - {{id: e, type: file_write, path: \"{chemin}\", content: x}}\n",
+                    w=etape({"a": "type: workflow, path: v.yaml"}))
+        rec = Portal(self.dossier, self.dossier / "runs.jsonl", base_dir=self.dossier).recorder("w.yaml")
+        WorkflowEngine(str(self.dossier / "w.yaml"), event_callback=rec.on_event).run()
+        self.assertEqual([f["path"] for f in rec.finish()["files"]], [chemin])
+
+    def test_echec_d_un_sous_workflow(self):
+        self.ecrire(v=self.VILLE, ko="name: ko\nsteps:\n  - {id: x, type: python, code: \"raise SystemExit('panne')\"}\n")
+        r = self.lancer(etape({**self.appels("lyon"), "ko": "type: workflow, path: ko.yaml"}))[2]
+        self.assertEqual((r["status"], r["message"]), ("error", "1 branche en échec sur 2 : ko (panne)"))
+
+    def test_arret_et_reprise(self):
+        lent = "name: l\nsteps:\n  - {id: x, type: python, code: \"import time; time.sleep(20)\"}\n  - {id: y, type: log, message: y}\n"
+        self.ecrire(v=lent)
+        stop, t0 = threading.Event(), time.time()
+        threading.Timer(0.6, stop.set).start()
+        texte = etape(self.appels("a", "b"))
+        moteur, ev, r = self.lancer(texte, cancel=stop, checkpoint_dir=self.dossier / "s")
+        self.assertLess(time.time() - t0, 5)
+        self.assertEqual(r["status"], "cancelled")
+        self.assertNotIn("p/a/y", [e.get("step_id") for e in ev])
+        r = self.lancer(texte, checkpoint_dir=self.dossier / "s", resume_from=moteur.run_id)[2]
+        self.assertIn("avait commencé", r["message"])               # le script des sous-workflows a pu agir
+
+    def test_ctrl_c_arrete_les_sous_workflows(self):
+        self.ecrire(v="name: l\nsteps:\n  - {id: x, type: shell, cmd: x}\n", w=etape(self.appels("a", "b")))
+        vus, prets = [], threading.Barrier(2)
+
+        def noeud(params):
+            prets.wait(5)
+            while not params["_cancel"].is_set():
+                time.sleep(0.02)
+            vus.append(1)
+            return {"output": "", "status": "error"}
+
+        self.remplacer(shell=noeud)
+        demarres = []
+
+        def interrompre(ev):
+            if ev["type"] == "step_start" and str(ev.get("step_id")).endswith("/x"):
+                demarres.append(1)
+                if len(demarres) == 2:
+                    raise KeyboardInterrupt
+
+        with self.assertRaises(KeyboardInterrupt):
+            WorkflowEngine(str(self.dossier / "w.yaml"), event_callback=interrompre).run()
+        self.assertEqual(len(vus), 2)
+
+    def test_types_exclusifs_refuses_avant_et_pendant(self):
+        """Un sous-workflow qui attend un humain ou CSAgent, même au deuxième niveau."""
+        texte = etape(self.appels("a", fichier="milieu.yaml"))
+        self.ecrire(w=texte, milieu="name: m\nsteps:\n  - {id: x, type: workflow, path: v.yaml}\n")
+        for contenu in ("type: agent, prompt: x", "type: user_input, prompt: x"):
+            with self.subTest(contenu):
+                self.ecrire(v=f"name: v\nsteps:\n  - {{id: q, {contenu}}}\n")
+                (niveau, ligne, message), = schema.check_file(self.dossier / "w.yaml")
+                self.assertEqual((niveau, ligne), ("error", 6))
+                self.assertIn("branche a : milieu.yaml contient une étape", message)
+                _, ev, r = self.lancer(texte)
+                self.assertIn("interdite dans une étape parallel", r["message"])
+                self.assertNotIn("p/a/x", [e.get("step_id") for e in ev])
+        # le même problème, dans une étape parallel d'un sous-workflow
+        self.ecrire(parent="name: q\nsteps:\n  - {id: z, type: workflow, path: w.yaml}\n")
+        self.assertIn("contient une étape", schema.check_file(self.dossier / "parent.yaml")[0][2])
+
+    def test_controle_de_l_appel(self):
+        self.ecrire(v=self.VILLE)
+        for contenu, attendu in (("path: absent.yaml", "introuvable"), ("path: w.yaml", "circulaire"),
+                                 ("path: \"{{today}}.yaml\"", "{{variable}}"), ("path: v.yaml, inputs: {vile: x}", "« ville »")):
+            with self.subTest(contenu):
+                self.ecrire(w=etape({"a": f"type: workflow, {contenu}"}))
+                issues = schema.check_file(self.dossier / "w.yaml")
+                self.assertIn(attendu, issues[0][2])
+                self.assertEqual(issues[0][1], 6)
+
+    def test_parallel_dans_le_sous_workflow_d_une_branche(self):
+        self.ecrire(v=etape({"x": dire("X"), "y": dire("Y")}, suite="  - {id: f, type: end, message: \"{{p.x.output}}{{p.y.output}}\"}\n"))
+        _, ev, r = self.lancer(etape(self.appels("a", "b"), suite="  - {id: f, type: end, message: \"{{p.a.output}}{{p.b.output}}\"}\n"))
+        self.assertEqual(r["message"], "XYXY")
+        self.assertIn("p/a/p/x", [e.get("step_id") for e in ev])
+        self.assertEqual({e["_fil"] for e in ev}, {threading.current_thread()})
+
+    def test_terminal_chaque_ligne_nomme_sa_branche(self):
+        self.ecrire(v=self.VILLE, w=etape(self.appels("lyon", "lille")))
+        sortie = io.StringIO()
+        with contextlib.redirect_stdout(sortie):
+            WorkflowEngine(str(self.dossier / "w.yaml")).run()
+        for ville in ("lyon", "lille"):
+            self.assertRegex(sortie.getvalue(), rf"(?m)^  \[p/{ville}\] .*\[{ville.upper()}\]")
 
 
 if __name__ == "__main__":

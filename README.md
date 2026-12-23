@@ -481,8 +481,8 @@ Pour ne pas recopier des étapes communes, placez-les dans leur propre fichier e
 - `path` ne peut pas contenir de `{{variable}}`. Un appel circulaire, un fichier absent ou plus de 3 niveaux sont refusés ;
   `--check` les signale avant l'exécution.
 
-Exemple complet : `evolution-graphe/04-sous-workflow/exemples/parent.yaml`. `workflows/weather-ville.yaml` peut être appelé
-de la même façon.
+Exemples complets : `evolution-graphe/04-sous-workflow/exemples/parent.yaml`, et `workflows/weather-2.yaml`, qui appelle
+dix fois `workflows/weather-ville.yaml`.
 
 ### `route` : CSAgent choisit la suite
 
@@ -524,15 +524,17 @@ Des appels indépendants (API, commandes, outils MCP) n'ont pas besoin de s'atte
   message: "{{collecte.paris.output}} / {{collecte.lyon.status_code}}"
 ```
 
-- Une branche est **une seule étape**. `human_approval`, `user_input`, `agent`, `route`, `parallel`, `workflow` et `end` y
-  sont interdits : CSAgent et l'humain ne traitent qu'une demande à la fois.
+- Une branche est **une seule étape**. `human_approval`, `user_input`, `agent`, `route`, `parallel` et `end` y sont
+  interdits : CSAgent et l'humain ne traitent qu'une demande à la fois.
+- Pour enchaîner plusieurs étapes dans une branche, appelez un sous-workflow (`type: workflow`). Il ne doit contenir, à aucun
+  niveau, d'étape `human_approval`, `user_input`, `agent` ou `route`.
 - Si une branche échoue, les autres vont jusqu'au bout, puis l'étape est en erreur ; sa sortie dit lesquelles ont échoué.
   `continue_on_error`, `skip_if`, `next`, `set`… s'écrivent sur l'étape `parallel`, pas dans une branche.
 - Une branche ne voit pas le résultat des autres.
 - **Arrêter** tue les scripts et commandes en cours ; une requête HTTP ou un appel MCP déjà parti se termine d'abord.
 - À la reprise d'un lancement, une étape `parallel` interrompue est refaite en entier.
 
-Exemple complet : `workflows/weather-2.yaml`, qui interroge dix villes.
+Exemple complet : `workflows/weather-2.yaml`, qui appelle `workflows/weather-ville.yaml` pour dix villes en même temps.
 
 ### `skip_if`
 
@@ -626,6 +628,7 @@ workflow/
 ├── engine.py                ← exécuteur de workflows (--check, --nodes, --schema)
 ├── mcp_server.py            ← serveur MCP (stdio) : CSAgent lance et suit les workflows
 ├── sortie_structuree.py     ← réponse JSON vérifiée d'un agent (output_schema)
+├── console.py               ← affichage dans le terminal, branches comprises
 ├── etat.py                  ← variables d'état (state, set) : types, conversions, règles de fusion
 ├── sauvegarde.py            ← état d'un lancement (state.json) et règles de reprise
 ├── masquage.py              ← valeurs secrètes remplacées par *** (historique, sauvegardes)

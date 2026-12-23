@@ -1133,6 +1133,31 @@
                         "expression"
                       ],
                       "additionalProperties": false
+                    },
+                    {
+                      "title": "workflow",
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "workflow",
+                          "description": "Exécute un autre workflow comme une étape ; sortie : le message de son étape end."
+                        },
+                        "description": {
+                          "description": "libellé affiché dans l'interface"
+                        },
+                        "path": {
+                          "description": "fichier du sous-workflow, relatif au dossier du workflow parent (sans {{variable}})"
+                        },
+                        "inputs": {
+                          "description": "valeurs des entrées du sous-workflow : un dictionnaire {nom: valeur}, dont les noms sont déclarés dans son bloc « inputs »",
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "path"
+                      ],
+                      "additionalProperties": false
                     }
                   ]
                 }

@@ -611,6 +611,8 @@ test("étape parallel : branches en cours ensemble, toutes arrêtées avec le la
   assert.deepEqual(run.stepStates, { p: "run", "p/a": "ok", "p/b": "run" });
   apply({ type: "workflow_cancelled", step_id: "p" });
   assert.deepEqual(run.stepStates, { p: "stop", "p/a": "ok", "p/b": "stop" });
+  const flat = [["p/a", 1], ["p/a/x", 2], ["p/b", 1]].map(([id, depth]) => ({ id, depth }));
+  assert.deepEqual(core.groupByBranch(flat).map((steps) => steps.map((step) => step.id)), [["p/a", "p/a/x"], ["p/b"]]);
 });
 
 test("findFailedStep descend jusqu'à l'étape du sous-workflow", () => {

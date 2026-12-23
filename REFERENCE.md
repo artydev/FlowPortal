@@ -112,7 +112,7 @@ Exécute plusieurs étapes indépendantes en même temps ; sortie : un résultat
 - `branches` *(obligatoire)* : étapes à exécuter en même temps : {nom: {type: …, paramètres de ce type}} ; le résultat d'une branche se lit avec {{id.nom.output}}
 - `max_workers` : nombre maximal de branches exécutées en même temps (entier ≥ 1 ; défaut : toutes, 4 au plus)
 
-Types interdits dans une branche : `human_approval`, `user_input`, `agent`, `route`, `parallel`, `workflow`, `end`.
+Types interdits dans une branche : `human_approval`, `user_input`, `agent`, `route`, `parallel`, `end`. Un sous-workflow (`workflow`) est permis s'il ne contient aucune étape `human_approval`, `user_input`, `agent` ou `route`.
 
 ### python
 Exécute un script Python (fichier ou code inline) avec l'interpréteur embarqué : aucun Python à installer.

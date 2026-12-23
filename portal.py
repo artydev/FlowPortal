@@ -917,25 +917,27 @@ class Portal:
         return out
 
     def _written_paths(self, path: Path, steps: list, prefix: str = ""):
-        """Chemins littéraux des file_write réussis d'un workflow, puis de ses sous-workflows (`children`)."""
+        """Chemins littéraux des file_write réussis d'un workflow, puis de ses sous-workflows et branches (`children`)."""
         try:
             wf = yaml.safe_load(path.read_text(encoding="utf-8"))
         except (OSError, ValueError, yaml.YAMLError):
             return
+        etapes = [s for s in (wf.get("steps") or []) if isinstance(s, dict)] if isinstance(wf, dict) else []
+        yield from self._chemins_ecrits_par(etapes, path.parent, steps, prefix)
+
+    def _chemins_ecrits_par(self, etapes: list, dossier: Path, steps: list, prefix: str):
         by_id = {s["id"]: s for s in steps}
-        for s in (wf.get("steps") or []) if isinstance(wf, dict) else []:
-            done = by_id.get(f"{prefix}{s.get('id')}" if prefix else s.get("id")) if isinstance(s, dict) else None
+        for s in etapes:
+            done = by_id.get(f"{prefix}{s.get('id')}" if prefix else s.get("id"))
             if done is None:
                 continue
-            p = str(s.get("path") or "")
+            p, enfants = str(s.get("path") or ""), done.get("children") or []
             if s.get("type") == "file_write" and done.get("status") == "ok" and p and "{{" not in p:
                 yield p
-            elif s.get("type") == "workflow" and done.get("children"):
-                yield from self._written_paths(chemin_enfant(p, path.parent), done["children"], f"{done['id']}/")
+            elif s.get("type") == "workflow" and enfants:
+                yield from self._written_paths(chemin_enfant(p, dossier), enfants, f"{done['id']}/")
             elif s.get("type") == "parallel":
-                reussies = {e["id"] for e in done.get("children") or [] if e.get("status") == "ok"}
-                yield from (str(b["path"]) for b in etapes_des_branches(s) if b.get("type") == "file_write"
-                            and f"{done['id']}/{b['id']}" in reussies and b.get("path") and "{{" not in str(b["path"]))
+                yield from self._chemins_ecrits_par(etapes_des_branches(s), dossier, enfants, f"{done['id']}/")
 
     # -- historique ---------------------------------------------------------
     def runs(self, filename: str | None = None, limit: int = 20) -> list:

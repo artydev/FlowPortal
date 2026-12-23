@@ -269,6 +269,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-23 | 08.01 à 08.07 | Étape `parallel` (`nodes/parallel_node.py`) : branches exécutées dans des fils à part, événements émis par le seul fil du moteur. Contrôle par `--check`, arrêt, reprise, affichage côte à côte dans le portail, documentation et `csflow.schema.json`. 26 tests Python dans le nouveau fichier `tests/test_parallele.py` et 1 test JavaScript. | Claude |
 | 2026-12-23 | 08 | `weather-2.yaml` interroge ses dix villes en parallèle, 5 à la fois, avec les mêmes fichiers produits que `weather.yaml`. | Claude |
 | 2026-12-23 | 08 | Étape terminée : 10/10 dans `lancer_tests.py 08-etape-parallele`, 661 tests dans la suite existante, 41/41 en JavaScript, `engine.py --check` sans erreur sur les 38 workflows. Non essayé sous Windows. Rapport : [08-etape-parallele/RAPPORT.md](08-etape-parallele/RAPPORT.md). | Claude |
+| 2026-12-23 | 08 | Complément demandé par Artydev : une branche peut appeler un sous-workflow sans étape humaine ni CSAgent. `weather-2.yaml` appelle `weather-ville.yaml` en parallèle. Nouveau module `console.py` pour l'affichage dans le terminal. 10 tests ajoutés (671). | Claude |
 
 ## Contenu du dossier
 

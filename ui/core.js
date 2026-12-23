@@ -359,6 +359,14 @@ function listSubSteps(liveRun, stepId, depth = 1) {
   ]);
 }
 
+/** Résultat de `listSubSteps` d'une étape parallel, une liste par branche : la branche, puis ses propres étapes. */
+function groupByBranch(subSteps) {
+  const groups = [];
+  for (const step of subSteps)
+    step.depth == 1 ? groups.push([step]) : groups[groups.length - 1].push(step);
+  return groups;
+}
+
 /**
  * Étape en échec à montrer : la dernière (les précédentes ont été tolérées par continue_on_error), et celle
  * du sous-workflow plutôt que celle qui l'appelle.
@@ -920,6 +928,7 @@ if (typeof module !== "undefined" && module.exports)
     createLiveRun,
     reduceLiveRunEvent,
     listSubSteps,
+    groupByBranch,
     findFailedStep,
     markRunSaved,
     closeGate,

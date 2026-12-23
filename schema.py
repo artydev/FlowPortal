@@ -26,7 +26,7 @@ import etat
 import jsonlogic
 import sortie_structuree
 from nodes import PARAMS, REGISTRY, SUMMARIES
-from nodes.parallel_node import NOMS_RESERVES, TYPES_INTERDITS, etapes_des_branches
+from nodes.parallel_node import NOMS_RESERVES, TYPES_EXCLUSIFS, TYPES_INTERDITS, etapes_des_branches
 from nodes.workflow_node import chemin_enfant, refus
 
 # ── mots-clés du fichier ──────────────────────────────────────────────────────
@@ -288,6 +288,19 @@ def _verifier_route(step: dict, ids: list) -> list:
     return out
 
 
+def _verifier_workflow(step: dict) -> list:
+    """Problèmes de `path` et `inputs` d'une étape `workflow`, sans ouvrir le fichier : [(niveau, clé, message)]."""
+    out = []
+    if "path" in step and not (isinstance(step["path"], str) and step["path"].strip()):
+        out.append(("error", "path", "« path » doit être un nom de fichier (texte)"))
+    if "{{" in str(step.get("path", "")):
+        out.append(("error", "path", "« path » d'un sous-workflow ne peut pas contenir de {{variable}} : le fichier appelé "
+                                     "doit être connu avant l'exécution (utilisez next_if pour choisir entre plusieurs étapes)"))
+    if not isinstance(step.get("inputs"), (dict, type(None))):
+        out.append(("error", "inputs", "« inputs » doit être un dictionnaire {nom: valeur}"))
+    return out
+
+
 def _verifier_parallel(step: dict, types: dict) -> list:
     """Problèmes propres à une étape `parallel` : [(niveau, nom de la branche ou clé, message)]."""
     out = []
@@ -327,6 +340,9 @@ def _verifier_parallel(step: dict, types: dict) -> list:
         for cle, (_, requis) in params.items():
             if requis and cle not in branche:
                 add("error", f"paramètre obligatoire « {cle} » manquant")
+        if stype == "workflow":
+            for level, _, msg in _verifier_workflow(branche):
+                add(level, msg)
         for ref in dict.fromkeys(r.strip() for texte in _strings(branche) for r in _VAR_RE.findall(texte)):
             if ref.split(".")[0] == step.get("id") and ref.split(".")[1:2] and ref.split(".")[1] in branches:
                 add("warn", f"« {{{{{ref}}}}} » : une branche ne voit pas le résultat des autres, elles s'exécutent en "
@@ -453,15 +469,8 @@ def check(text: str) -> list:
             for level, cle, msg in _verifier_parallel(step, types):
                 add(level, sp.get("_branches", {}).get(cle, sp.get(cle, start)), f"{label} : {msg}")
         if stype == "workflow":
-            if "path" in step and not (isinstance(step["path"], str) and step["path"].strip()):
-                add("error", sp.get("path", start), f"{label} : « path » doit être un nom de fichier (texte)")
-            if "{{" in str(step.get("path", "")):
-                add("error", sp.get("path", start),
-                    f"{label} : « path » d'un sous-workflow ne peut pas contenir de {{{{variable}}}} : le fichier appelé "
-                    f"doit être connu avant l'exécution (utilisez next_if pour choisir entre plusieurs étapes)")
-            if not isinstance(step.get("inputs"), (dict, type(None))):
-                add("error", sp.get("inputs", start),
-                    f"{label} : « inputs » doit être un dictionnaire {{nom: valeur}}")
+            for level, key, msg in _verifier_workflow(step):
+                add(level, sp.get(key, start), f"{label} : {msg}")
         affectations = step.get("set")
         if not isinstance(affectations, (dict, type(None))):
             add("error", sp.get("set", start), f"{label} : « set » doit être un dictionnaire {{nom: valeur}}")
@@ -537,11 +546,23 @@ def _lire_workflow(chemin: Path) -> tuple:
 
 
 def _appels(wf: dict) -> list:
-    """[(position, étape)] des étapes `workflow` dont le fichier est connu (check() signale les autres)."""
+    """[(position, branche, étape)] des appels de sous-workflow dont le fichier est connu (check() signale les autres).
+    branche : nom de la branche qui appelle, None pour une étape `workflow`."""
     steps = wf.get("steps")
-    return [(i, s) for i, s in enumerate(steps if isinstance(steps, list) else [])
-            if isinstance(s, dict) and s.get("type") == "workflow"
-            and isinstance(s.get("path"), str) and s["path"].strip() and "{{" not in s["path"]]
+    return [(i, nom, s) for i, step in enumerate(steps if isinstance(steps, list) else []) if isinstance(step, dict)
+            for nom, s in [(None, step), *((b["id"], b) for b in etapes_des_branches(step))]
+            if s.get("type") == "workflow" and isinstance(s.get("path"), str) and s["path"].strip() and "{{" not in s["path"]]
+
+
+def refus_branche(branche: dict, dossier) -> str | None:
+    """Raison pour laquelle le sous-workflow d'une branche parallel ne peut pas y tourner, sinon None."""
+    if branche.get("type") != "workflow":
+        return None
+    for s in etapes_incluses({"steps": [branche]}, dossier):
+        if s.get("type") in TYPES_EXCLUSIFS:
+            return (f"{Path(str(branche.get('path'))).name} contient une étape {s['type']} (« {s.get('id')} »), interdite dans "
+                    f"une étape parallel ; appelez-le dans une étape à part")
+    return None
 
 
 def etapes_incluses(wf: dict, dossier) -> list:
@@ -555,7 +576,7 @@ def etapes_incluses(wf: dict, dossier) -> list:
         for s in steps if isinstance(steps, list) else []:
             if isinstance(s, dict):
                 out += [s, *etapes_des_branches(s)]
-        for _, step in _appels(courant):
+        for _, _, step in _appels(courant):
             chemin = chemin_enfant(step["path"], base)
             if chemin not in vus:
                 vus.add(chemin)
@@ -580,8 +601,9 @@ def _chercher_probleme(chemin: Path, pile: tuple, connus: dict) -> str | None:
     for level, line, msg in check(text):
         if level == "error":
             return f"erreur dans le sous-workflow {chemin.name}{f', ligne {line}' if line else ''} : {msg}"
-    for _, step in _appels(wf):
-        raison = _probleme(chemin_enfant(step["path"], chemin.parent), (*pile, chemin), connus)
+    for _, branche, step in _appels(wf):
+        raison = _probleme(chemin_enfant(step["path"], chemin.parent), (*pile, chemin), connus) \
+            or (refus_branche(step, chemin.parent) if branche else None)
         if raison:
             return raison
     return None
@@ -606,21 +628,24 @@ def check_sous_workflows(text: str, dossier, fichier=None) -> list:
     issues, connus = [], {}
     appels = _appels(wf)
     sans_limite = {sid for boucle in cycles_sans_limite(wf["steps"]) for sid in boucle} if appels else set()
-    for i, step in appels:
-        label = f"étape « {step.get('id') or f'n°{i + 1}'} »"
+    for i, branche, step in appels:
+        label, lignes = f"étape « {wf['steps'][i].get('id') or f'n°{i + 1}'} »", pos[i]
+        if branche:
+            label, ligne = f"{label} : branche {branche}", pos[i]["_branches"].get(branche)
+            lignes = {"path": ligne, "inputs": ligne}
         chemin = chemin_enfant(step["path"], dossier)
-        raison = _probleme(chemin, pile, connus)
+        raison = _probleme(chemin, pile, connus) or (refus_branche(step, dossier) if branche else None)
         if raison:
-            issues.append(("error", pos[i].get("path"), f"{label} : {raison}"))
+            issues.append(("error", lignes.get("path"), f"{label} : {raison}"))
             continue
         enfant = _lire_workflow(chemin)[1]
         entrees = enfant.get("inputs") or {}
         for nom in step.get("inputs") if isinstance(step.get("inputs"), dict) else ():
             if nom not in entrees:
-                issues.append(("warn", pos[i].get("inputs"),
+                issues.append(("warn", lignes.get("inputs"),
                                f"{label} : l'entrée « {nom} » n'est pas déclarée dans {chemin.name}, elle sera ignorée"
                                f"{_suggest(nom, entrees)}"))
-        if step.get("id") in sans_limite and "max_visits" not in step and \
+        if not branche and step.get("id") in sans_limite and "max_visits" not in step and \
                 any(s.get("type") in TYPES_CSAGENT for s in etapes_incluses(enfant, chemin.parent)):
             issues.append(("warn", pos[i].get("_start"),
                            f"{label} : {chemin.name} appelle CSAgent et cette étape est dans un cycle sans limite ; "

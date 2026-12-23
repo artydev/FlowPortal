@@ -42,4 +42,4 @@ totale, car **Arrêter** existe et chaque étape a son délai ; garder les 10 mi
 ## Fini quand
 
 - [x] les tests des deux sous-étapes sont verts
-- [ ] un vrai workflow avec agent tourne comme avant (sur le PC, avec le vrai modèle)
+- [x] un vrai workflow avec agent tourne comme avant (sur le PC, avec le vrai modèle) : confirmé par Artydev le 2026-12-23

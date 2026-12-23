@@ -14,10 +14,18 @@ sous-workflow** :
   max_workers: 5                  # facultatif ; défaut : toutes les branches, 4 au plus
   branches:
     paris: {type: workflow, path: weather-ville.yaml, inputs: {ville: paris, latitude: "48.8566", longitude: "2.3522"}}
-    disque: {type: shell, cmd: "df -h"}
+    cuvergnon: {type: workflow, path: weather-ville.yaml, inputs: {ville: cuvergnon, latitude: "49.17432", longitude: "2.98942"}}
+    bordeaux: {type: workflow, path: weather-ville.yaml, inputs: {ville: bordeaux, latitude: "44.84124", longitude: "-0.58046"}}
+    lyon: {type: workflow, path: weather-ville.yaml, inputs: {ville: lyon, latitude: "45.74906", longitude: "4.84789"}}
+    lille: {type: workflow, path: weather-ville.yaml, inputs: {ville: lille, latitude: "50.63391", longitude: "3.05512"}}
+    marseille: {type: workflow, path: weather-ville.yaml, inputs: {ville: marseille, latitude: "43.29695", longitude: "5.38107"}}
+    nantes: {type: workflow, path: weather-ville.yaml, inputs: {ville: nantes, latitude: "47.21837", longitude: "-1.55362"}}
+    limoges: {type: workflow, path: weather-ville.yaml, inputs: {ville: limoges, latitude: "45.8315", longitude: "1.2578"}}
+    strasbourg: {type: workflow, path: weather-ville.yaml, inputs: {ville: strasbourg, latitude: "48.5734", longitude: "7.7521"}}
+    valenciennes: {type: workflow, path: weather-ville.yaml, inputs: {ville: valenciennes, latitude: "50.3592", longitude: "3.5250"}}
 - id: suite
   type: log
-  message: "{{meteo.paris.output}} / {{meteo.disque.returncode}}"
+  message: "{{meteo.paris.output}} / {{meteo.lyon.output}}"
 ```
 
 | Sous-étape | Résultat | Tests |

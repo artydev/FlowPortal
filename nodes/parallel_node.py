@@ -6,11 +6,10 @@ Step YAML:
       max_workers: 3                # branches exécutées en même temps (défaut : toutes, 4 au plus)
       branches:
         paris: {type: http_get, url: "https://…"}
-        disque: {type: shell, cmd: "df -h"}
         lyon: {type: workflow, path: ville.yaml, inputs: {ville: lyon}}
     - id: suite
       type: log
-      message: "{{collecte.paris.output}} / {{collecte.disque.returncode}}"
+      message: "{{collecte.paris.output}} / {{collecte.lyon.output}}"
 
 Seuls les nœuds tournent dans des fils à part. La préparation des paramètres, les événements et l'affichage restent
 dans le fil du moteur : l'interface et l'historique ne reçoivent jamais deux événements à la fois.

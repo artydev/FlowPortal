@@ -1,6 +1,6 @@
 # 01 · Socle : longues instructions, longs lancements
 
-Phase 1 · statut : à faire · dépend de : rien
+Phase 1 · statut : fait ([rapport](RAPPORT.md)) · dépend de : rien
 
 ## Objectif
 
@@ -33,7 +33,13 @@ totale, car **Arrêter** existe et chaque étape a son délai ; garder les 10 mi
 | un seul lancement | tant que le moteur tourne, un second est refusé |
 | réponse humaine | sans réponse, le lancement est mis de côté comme aujourd'hui |
 
+## Réalisation
+
+- 01.01 : `_requete()` dans `nodes/agent_node.py` ; tests dans `tests/test_instructions_longues.py`.
+- 01.02 : `_watchdog()` supprimé de `app.py` ; tests dans `tests/test_lancements_longs.py`. En plus du plan : l'interface
+  classique refuse elle aussi un second lancement, et une réponse tardive à une demande d'accord de l'agent n'échoue plus.
+
 ## Fini quand
 
-- [ ] les tests des deux sous-étapes sont verts
-- [ ] un vrai workflow avec agent tourne comme avant
+- [x] les tests des deux sous-étapes sont verts
+- [ ] un vrai workflow avec agent tourne comme avant (sur le PC, avec le vrai modèle)

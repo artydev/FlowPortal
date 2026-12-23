@@ -265,6 +265,7 @@ Une étape est faite quand toutes ses sous-étapes le sont et que sa propre « d
 | 2026-12-23 | 07.07 | Bouton **Reprendre** dans le résultat d'un lancement et dans son bilan, avec confirmation pour une étape à effet de bord. Un lancement coupé par la fermeture du portail est ajouté à l'historique à la réouverture. Une validation sans réponse n'est plus un refus. 13 tests Python et 2 tests JavaScript ajoutés, parcours vérifié dans Chromium. | Claude |
 | 2026-12-23 | 07.08 | `sauvegarde.purger()`, appelée au démarrage du portail : les 50 sauvegardes les plus récentes sont gardées (D8). 3 tests ajoutés. | Claude |
 | 2026-12-23 | 07 | Étape terminée : 10/10 dans `lancer_tests.py 07-reprise`, 631/631 dans la suite existante, 40/40 en JavaScript, `engine.py --check` sans erreur sur les 38 workflows. Parcours vérifié dans Chromium, portail tué puis rouvert. Non essayé sous Windows. Rapport : [07-reprise/RAPPORT.md](07-reprise/RAPPORT.md). | Claude |
+| 2026-12-23 | 07 | Correctif Windows : `state.json` occupé par un autre programme (« Accès refusé », 1 erreur sur 631 dans la suite lancée sous Windows). Écriture, effacement et lecture réessaient un court moment. 4 tests ajoutés, dont un propre à Windows. | Claude |
 
 ## Contenu du dossier
 

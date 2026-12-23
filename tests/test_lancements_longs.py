@@ -89,6 +89,8 @@ class LancementsLongsTests(base.ReprisePortailTests):
 
             def do_POST(self):
                 if self.path == "/api/confirm":
+                    # à lire avant de répondre : sinon Windows peut couper la connexion et l'accord semble perdu
+                    self.rfile.read(int(self.headers["Content-Length"]))
                     accord.set()
                     self.send_response(200)
                     self.end_headers()
@@ -110,16 +112,16 @@ steps:
   - id: a
     type: agent
     prompt: écris
-    timeout: 1
+    timeout: 2
     csagent_url: http://127.0.0.1:{serveur.server_port}
 """)
         with mock.patch.dict(base.os.environ, {"NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}):
             self.app.portal_run("agent.yaml", {})
             self.attendre_validation()
-            time.sleep(2)
+            time.sleep(3)
             self.app.resolve_approval("approved")
-            rec = self.attendre_fin()
-        self.assertEqual(rec["status"], "ok", rec["error"])
+            rec = self.app.portal_run_detail(self.attendre_fin()["id"])["run"]
+        self.assertEqual(rec["status"], "ok", rec["steps"][0].get("output"))
 
 
 def load_tests(loader, tests, pattern):
